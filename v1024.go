@@ -261,6 +261,8 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 		if guardSaveWrite(w, savePath) {
 			return
 		}
+		saveWriteMu.Lock()
+		defer saveWriteMu.Unlock()
 		var req struct{ ID string }
 		json.NewDecoder(r.Body).Decode(&req)
 		path, ok := resolveBackupID(lib.Folder, savePath, req.ID)
@@ -288,7 +290,7 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 			json.NewEncoder(w).Encode(map[string]any{"error": "復元前バックアップに失敗しました: " + err.Error()})
 			return
 		}
-		if err := os.WriteFile(savePath, data, 0o644); err != nil {
+		if err := writeFileAtomic(savePath, data); err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "backup": backup})
 			return
 		}
