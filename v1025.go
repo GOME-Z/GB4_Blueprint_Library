@@ -119,8 +119,15 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 		}
 		assetName := ""
 		var assetID, assetSize int64
-		// v1.0.26: EXE単体アセットを優先し、なければzipを使う。
+		// v1.0.28: 固定名EXEを最優先、次にバージョン付きEXE、なければzip。
+		for _, a := range rel.Assets {
+			if a.Name == fixedExeName {
+				assetName, assetID, assetSize = a.Name, a.ID, a.Size
+				break
+			}
+		}
 		for _, ext := range []string{".exe", ".zip"} {
+			if assetName != "" { break }
 			for _, a := range rel.Assets {
 				if strings.HasSuffix(strings.ToLower(a.Name), ext) && !strings.Contains(strings.ToLower(a.Name), "source") {
 					assetName, assetID, assetSize = a.Name, a.ID, a.Size
@@ -163,6 +170,10 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 			dir = filepath.Dir(exe)
 		}
 		dest := filepath.Join(dir, req.AssetName)
+		if isExeAsset(req.AssetName) {
+			// v1.0.28: 一時ファイルへ落として、同じ名前・場所のEXEに上書き置き換え。
+			dest = filepath.Join(dir, ".gb4_update_tmp.exe")
+		}
 		f, err := os.Create(dest)
 		if err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
@@ -171,9 +182,26 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 		n, err := io.Copy(f, resp.Body)
 		f.Close()
 		if err != nil {
+			os.Remove(dest)
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
+		if isExeAsset(req.AssetName) {
+			exePath, err := replaceCurrentExe(dest)
+			if err != nil {
+				json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "path": exePath, "size": n, "replaced": true})
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "path": dest, "size": n})
+	})
+	mux.HandleFunc("/api/restart-update", func(w http.ResponseWriter, r *http.Request) {
+		if err := restartSelf(); err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	})
 }
