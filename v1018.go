@@ -271,6 +271,7 @@ func (l Library) shareImport(code, nameOverride string) (string, error) {
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		return "", err
 	}
+	clearDeletedLibraryFile(l.Folder, filepath.Base(path))
 	check, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
