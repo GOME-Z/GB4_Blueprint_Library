@@ -8,7 +8,6 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/csv"
 	"encoding/hex"
@@ -100,6 +99,9 @@ func i64(b []byte, off int) int64 {
 
 // FString の名前とバイト長を返す（UTF-8 / UTF-16 両対応）
 func fstringName(data []byte, pos int) (string, int, bool) {
+	if pos < 0 || pos+4 > len(data) {
+		return "", 0, false
+	}
 	n := i32(data, pos)
 	if n > 0 {
 		if n > 128 || pos+4+n > len(data) || data[pos+4+n-1] != 0 {
@@ -340,28 +342,31 @@ func (l Library) entries(withThumb bool) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []Entry
-	for _, p := range files {
+	slots := make([]*Entry, len(files))
+	parallelFor(len(files), func(idx int) {
+		p := files[idx]
 		raw, err := os.ReadFile(p)
 		if err != nil || len(raw) < 30 {
-			continue
+			return
 		}
 		name, nameBytes, ok := fstringName(raw, 4)
 		if !ok || 8+nameBytes+16 > len(raw) {
-			continue
+			return
 		}
 		ticks := i64(raw, 8+nameBytes+4)
 		e := Entry{File: filepath.Base(p), Name: name, Saved: ticksToStr(ticks),
 			Ticks: ticks, Size: len(raw)}
-		e.Parts, e.Mats, e.Colors, e.Paint, e.Parts2 = extractDetail(raw)
-		e.BPPaint, e.Weather, e.Decal, e.Flags = extraDetail(raw)
-		e.EditFields = collectEditFields(raw)
-		if withThumb {
-			if pngBytes := thumbnailPNG(raw); pngBytes != nil {
-				e.Thumb = "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
-			}
+		applyDetail(&e, raw, true)
+		if !withThumb {
+			e.Thumb = ""
 		}
-		out = append(out, e)
+		slots[idx] = &e
+	})
+	var out []Entry
+	for _, e := range slots {
+		if e != nil {
+			out = append(out, *e)
+		}
 	}
 	sort.Slice(out, func(a, b int) bool {
 		if out[a].Ticks != out[b].Ticks {
@@ -455,7 +460,7 @@ func (l Library) exportToSave(savePath string, files []string) (backup string, e
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(savePath, out.Bytes(), 0o644); err != nil {
+	if err := writeFileAtomic(savePath, out.Bytes()); err != nil {
 		return backup, err
 	}
 	return backup, nil
@@ -470,7 +475,7 @@ func thumbnailPNG(rawRecord []byte) []byte {
 		return nil
 	}
 	thumbSize := i32(rawRecord, thumbOff-4)
-	if thumbOff+thumbSize > len(rawRecord) {
+	if thumbSize < 0 || thumbOff+thumbSize > len(rawRecord) {
 		return nil
 	}
 	raw, err := zstdDecoder.DecodeAll(rawRecord[thumbOff:thumbOff+thumbSize], nil)
@@ -650,7 +655,8 @@ func partBlocks(raw []byte) []partBlock {
 	var out []partBlock
 	mainCount := 0
 	weaponCount := map[string]int{}
-	for _, loc := range partIDMatches(raw) {
+	matches := partIDMatches(raw)
+	for _, loc := range matches {
 		id := string(raw[loc[0]:loc[1]])
 		if strings.HasPrefix(id, "BpHG_") {
 			if validPaintSlot(raw, loc[0]+len(id)+6) {
@@ -690,9 +696,9 @@ func partBlocks(raw []byte) []partBlock {
 	for i := range out {
 		if i+1 < len(out) {
 			out[i].end = out[i+1].start
-		} else if bp := bpBlocks(raw); len(bp) > 0 {
+		} else {
 			// 最後の武器ブロックは最初のBP開始まで
-			for _, loc := range partIDMatches(raw) {
+			for _, loc := range matches {
 				id := string(raw[loc[0]:loc[1]])
 				if strings.HasPrefix(id, "BpHG_") && loc[0] > out[i].start {
 					out[i].end = loc[0]
@@ -1000,7 +1006,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.28"
+const appVersion = "v1.0.29"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
@@ -1252,6 +1258,11 @@ async function refresh(){
   }
   renderCurrent(d.current);
   selected=new Set([...selected].filter(f=>entries.some(e=>e.file===f)));
+  // 陳腐化した一括選択を剪定（削除後に別対象を指す事故防止。v1.0.29）
+  selLibBP=new Set([...selLibBP].filter(f=>entries.some(e=>e.file===f)));
+  selLibDio=new Set([...selLibDio].filter(f=>(d.libDioramas||[]).some(x=>(x.file||x)===f)));
+  selSaveBP=new Set([...selSaveBP].filter(i=>i<saveList.length));
+  selSaveDio=new Set([...selSaveDio].filter(i=>(d.dioramas||[]).some(x=>x.index===i)));
   render();
   applySaveGuard();
   applySearch();
@@ -1340,7 +1351,7 @@ async function bulkLibBP(mode){
     alert(d.error?('エラー: '+d.error):('書き戻し完了\nバックアップ: '+d.backup));
   }else{
     if(!confirm('チェックした'+files.length+'件の設計図をライブラリからまとめて削除しますか？'))return;
-    for(const f of files){const r=await post('/api/delete',{file:f});if(r.error){alert('エラー: '+r.error);break;}}
+    const r=await post('/api/delete-bulk',{files});if(r.error)alert('エラー: '+r.error);
   }
   selLibBP.clear(); refresh();
 }
@@ -1357,7 +1368,8 @@ async function bulkLibDio(mode){
   if(mode==='write'&&(window.saveDioCount||0)+files.length>10){alert('ジオラマスロットが足りません（セーブ内'+window.saveDioCount+'件＋書き戻し'+files.length+'件、上限10件）。先にあと'+((window.saveDioCount||0)+files.length-10)+'件分削除してください');return;}
   if(mode==='write'&&!confirm('チェックした'+files.length+'件のジオラマをセーブ内の空きスロットにまとめて追加しますか？\n元のセーブは自動バックアップされます。'))return;
   if(mode==='del'&&!confirm('チェックした'+files.length+'件のジオラマをライブラリからまとめて削除しますか？'))return;
-  for(const f of files){const r=await post(mode==='write'?'/api/diorama-import':'/api/diorama-delete',{file:f});if(r.error){alert('エラー: '+r.error);break;}}
+  if(mode==='write'){for(const f of files){const r=await post('/api/diorama-import',{file:f});if(r.error){alert('エラー: '+r.error);break;}}}
+  else{const r=await post('/api/delete-bulk',{files});if(r.error)alert('エラー: '+r.error);}
   selLibDio.clear(); refresh();
 }
 async function doImport(){
@@ -1754,6 +1766,13 @@ func scanDioramas(path string) []Diorama {
 		if nm, _, ok := fstringName(data, end+1); ok {
 			d.Name = nm
 		}
+		// ジオラマ内サブオブジェクト（BP_SM_D_OBJ506_WaterBox等）の誤検出を除く:
+		// 本物はスロット番号0〜9・日時が妥当・名前がある（v1.0.29）
+		ticks := i64(data, hdr+4)
+		if d.Index < 0 || d.Index > 9 || d.Name == "" ||
+			ticks < 637000000000000000 || ticks > 660000000000000000 {
+			continue
+		}
 		out = append(out, d)
 	}
 	// レコード全体: [04 00 00 00 07 00 00 00 KIT...] から次のレコード/設計図セクションまで
@@ -1801,17 +1820,14 @@ func saveEntries(path string) []Entry {
 	if err != nil {
 		return []Entry{}
 	}
-	out := []Entry{}
-	for _, rec := range sec.Records {
+	out := make([]Entry, len(sec.Records))
+	parallelFor(len(sec.Records), func(idx int) {
+		rec := sec.Records[idx]
 		raw := data[rec.Start:rec.End]
 		e := Entry{Name: rec.Name, Saved: ticksToStr(rec.Ticks), Size: len(raw)}
-		e.Parts, e.Mats, e.Colors, e.Paint, e.Parts2 = extractDetail(raw)
-		e.BPPaint, e.Weather, e.Decal, e.Flags = extraDetail(raw)
-		if pngBytes := thumbnailPNG(raw); pngBytes != nil {
-			e.Thumb = "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
-		}
-		out = append(out, e)
-	}
+		applyDetail(&e, raw, false)
+		out[idx] = e
+	})
 	return out
 }
 
@@ -1867,6 +1883,7 @@ func serve(lib Library) error {
 	mux := http.NewServeMux()
 	registerBackupHandlers(mux, lib)
 	registerUpdateHandlers(mux)
+	registerBulkHandlers(mux, lib)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		io.WriteString(w, strings.Replace(indexHTML, "__VERSION__", appVersion, 1))
@@ -1983,6 +2000,8 @@ func serve(lib Library) error {
 		if guardSaveWrite(w, target) {
 			return
 		}
+		saveWriteMu.Lock()
+		defer saveWriteMu.Unlock()
 		backup, err := lib.exportToSave(req.SavePath, req.Files)
 		if err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
@@ -2045,6 +2064,8 @@ func serve(lib Library) error {
 		if guardSaveWrite(w, defaultSavePath()) {
 			return
 		}
+		saveWriteMu.Lock()
+		defer saveWriteMu.Unlock()
 		var req struct{ Index int }
 		json.NewDecoder(r.Body).Decode(&req)
 		data, err := os.ReadFile(defaultSavePath())
@@ -2078,7 +2099,7 @@ func serve(lib Library) error {
 			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップに失敗しました: " + err.Error()})
 			return
 		}
-		if err := os.WriteFile(defaultSavePath(), out.Bytes(), 0o644); err != nil {
+		if err := writeFileAtomic(defaultSavePath(), out.Bytes()); err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
@@ -2088,6 +2109,8 @@ func serve(lib Library) error {
 		if guardSaveWrite(w, defaultSavePath()) {
 			return
 		}
+		saveWriteMu.Lock()
+		defer saveWriteMu.Unlock()
 		var req struct{ Index int }
 		json.NewDecoder(r.Body).Decode(&req)
 		data, err := os.ReadFile(defaultSavePath())
@@ -2128,7 +2151,7 @@ func serve(lib Library) error {
 			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップに失敗しました: " + err.Error()})
 			return
 		}
-		if err := os.WriteFile(defaultSavePath(), out, 0o644); err != nil {
+		if err := writeFileAtomic(defaultSavePath(), out); err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
@@ -2148,6 +2171,8 @@ func serve(lib Library) error {
 		if guardSaveWrite(w, defaultSavePath()) {
 			return
 		}
+		saveWriteMu.Lock()
+		defer saveWriteMu.Unlock()
 		var req struct{ File string }
 		json.NewDecoder(r.Body).Decode(&req)
 		raw, err := os.ReadFile(filepath.Join(lib.Folder, filepath.Base(req.File)))
@@ -2191,7 +2216,7 @@ func serve(lib Library) error {
 		binary.LittleEndian.PutUint32(data2[cntOff:], uint32(len(dios)+1))
 		ins := last.end
 		out := append(append(append([]byte{}, data2[:ins]...), raw2...), data2[ins:]...)
-		if err := os.WriteFile(defaultSavePath(), out, 0o644); err != nil {
+		if err := writeFileAtomic(defaultSavePath(), out); err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
