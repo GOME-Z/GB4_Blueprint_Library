@@ -130,7 +130,7 @@ func registerBulkHandlers(mux *http.ServeMux, lib Library) {
 				}
 				continue
 			}
-			if err := os.Remove(filepath.Join(lib.Folder, base)); err != nil {
+			if err := deleteLibraryFile(lib.Folder, base); err != nil {
 				if firstErr == "" {
 					firstErr = err.Error()
 				}
