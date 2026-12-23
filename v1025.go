@@ -119,9 +119,15 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 		}
 		assetName := ""
 		var assetID, assetSize int64
-		for _, a := range rel.Assets {
-			if strings.HasSuffix(strings.ToLower(a.Name), ".zip") && !strings.Contains(strings.ToLower(a.Name), "source") {
-				assetName, assetID, assetSize = a.Name, a.ID, a.Size
+		// v1.0.26: EXE単体アセットを優先し、なければzipを使う。
+		for _, ext := range []string{".exe", ".zip"} {
+			for _, a := range rel.Assets {
+				if strings.HasSuffix(strings.ToLower(a.Name), ext) && !strings.Contains(strings.ToLower(a.Name), "source") {
+					assetName, assetID, assetSize = a.Name, a.ID, a.Size
+					break
+				}
+			}
+			if assetName != "" {
 				break
 			}
 		}
