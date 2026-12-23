@@ -629,6 +629,7 @@ func (l Library) duplicate(file string) (newFile, newName string, err error) {
 	if err := os.WriteFile(filepath.Join(l.Folder, newFile), newRaw, 0o644); err != nil {
 		return "", "", err
 	}
+	clearDeletedLibraryFile(l.Folder, newFile)
 	// 再パース検証
 	check, err := os.ReadFile(filepath.Join(l.Folder, newFile))
 	if err != nil {
