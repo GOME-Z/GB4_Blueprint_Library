@@ -35,6 +35,7 @@ import (
 )
 
 var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+
 // 色セクション開始署名。色バイト（8〜10バイト目）はセーブにより
 // 白（ff ff ff）とは限らないためワイルドカードとして扱う。
 var nextSectionSig = []byte{0x3c, 0, 0, 0, 1, 0, 0, 0, 0xff, 0xff, 0xff, 0x64, 1, 0, 0, 0}
@@ -402,6 +403,7 @@ func (l Library) importFromSave(savePath string) (added, skipped []string, err e
 		if err := os.WriteFile(path, raw, 0o644); err != nil {
 			return added, skipped, err
 		}
+		clearDeletedLibraryFile(l.Folder, filepath.Base(path))
 		added = append(added, rec.Name)
 	}
 	return added, skipped, nil
@@ -1006,7 +1008,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.29"
+const appVersion = "v1.0.30"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
@@ -1184,10 +1186,14 @@ function toggleDetail(){
 function makeSelectable(div,sec,set,key){
   div.classList.add('selectable');
   const chk=div.querySelector('.chk');
-  chk.checked=set.has(key);
+  // 選択Setは常に現在のものを参照する。refresh時の剪定でSetを
+  // 差し替えると、描画済みカードが古いSetを更新してカウントが
+  // 0のままになるため（v1.0.30修正）。
+  const curSet=()=>bulkSections[sec].set();
+  chk.checked=curSet().has(key);
   chk.disabled=!bulkModes[sec];
   div.classList.toggle('selected',chk.checked);
-  chk.onchange=()=>{chk.checked?set.add(key):set.delete(key);div.classList.toggle('selected',chk.checked);applyBulkMode();};
+  chk.onchange=()=>{chk.checked?curSet().add(key):curSet().delete(key);div.classList.toggle('selected',chk.checked);applyBulkMode();};
   div.onclick=ev=>{
     if(!bulkModes[sec])return;
     // 選択モード中はカード内ボタン・チェックボックスは pointer-events:none
@@ -1239,7 +1245,16 @@ async function refresh(){
   document.getElementById('csvstatus').textContent=(d.csvFiles&&d.csvFiles.length)
     ?('CSV読込中: '+d.csvCount+'件（'+d.csvFiles.join(' / ')+'）')
     :'CSV未読込: part_names.csv が見つかりません（IDのまま表示されます）';
-  const dio=document.getElementById('dioramas'); dio.innerHTML=''; const sdio=document.getElementById('saveDioramas'); sdio.innerHTML=''; saveList=d.saveEntries||[]; renderSave(saveList);
+  saveList=d.saveEntries||[];
+  // 陳腐化した一括選択を描画前に剪定する。Set自体は差し替えず
+  // 中身だけ消す（差し替えると描画済みカードと参照がずれる）。
+  const prune=(set,valid)=>{for(const v of [...set])if(!valid(v))set.delete(v);};
+  prune(selected,f=>entries.some(e=>e.file===f));
+  prune(selLibBP,f=>entries.some(e=>e.file===f));
+  prune(selLibDio,f=>(d.libDioramas||[]).some(x=>(x.file||x)===f));
+  prune(selSaveBP,i=>i<saveList.length);
+  prune(selSaveDio,i=>(d.dioramas||[]).some(x=>x.index===i));
+  const dio=document.getElementById('dioramas'); dio.innerHTML=''; const sdio=document.getElementById('saveDioramas'); sdio.innerHTML=''; renderSave(saveList);
   for(const item of (d.libDioramas||[])){
     const name=item.file||item; const div=document.createElement('div'); div.className='card';
     div.innerHTML='<label><input type="checkbox" class="chk"> 選択</label>'+(item.thumb?'<img src="'+item.thumb+'">':'')+'<div class="name">'+esc(item.name||name)+'</div><div class="date">'+(item.saved||'')+'<br>'+name+'</div><button class="write saveWrite">セーブへ書き戻す</button><button class="del">削除</button>';
@@ -1257,12 +1272,6 @@ async function refresh(){
     sdio.appendChild(div);
   }
   renderCurrent(d.current);
-  selected=new Set([...selected].filter(f=>entries.some(e=>e.file===f)));
-  // 陳腐化した一括選択を剪定（削除後に別対象を指す事故防止。v1.0.29）
-  selLibBP=new Set([...selLibBP].filter(f=>entries.some(e=>e.file===f)));
-  selLibDio=new Set([...selLibDio].filter(f=>(d.libDioramas||[]).some(x=>(x.file||x)===f)));
-  selSaveBP=new Set([...selSaveBP].filter(i=>i<saveList.length));
-  selSaveDio=new Set([...selSaveDio].filter(i=>(d.dioramas||[]).some(x=>x.index===i)));
   render();
   applySaveGuard();
   applySearch();
@@ -1740,6 +1749,31 @@ type Diorama struct {
 	Thumb string `json:"thumb,omitempty"`
 	start int
 	end   int
+	tail  int
+}
+
+// ジオラマレコード開始: [04 00 00 00][FString名][件数][0または3]
+// 先頭オブジェクトはKIT504等のキットの場合もMAP90_Void等の
+// マップの場合もあるため、KIT固定では検出できない（v1.0.30）。
+func isDioramaRecordStart(data []byte, pos int) bool {
+	if pos < 0 || pos+16 > len(data) || i32(data, pos) != 4 {
+		return false
+	}
+	n := int(i32(data, pos+4))
+	if n < 5 || n > 64 || pos+8+n+8 > len(data) {
+		return false
+	}
+	for _, c := range data[pos+8 : pos+8+n-1] {
+		if c < 0x21 || c > 0x7e {
+			return false
+		}
+	}
+	if data[pos+8+n-1] != 0 {
+		return false
+	}
+	cnt := i32(data, pos+8+n)
+	kind := i32(data, pos+12+n)
+	return cnt >= 0 && cnt < 100000 && (kind == 0 || kind == 3)
 }
 
 func scanDioramas(path string) []Diorama {
@@ -1762,7 +1796,7 @@ func scanDioramas(path string) []Diorama {
 		for end < len(data) && data[end] != 0 {
 			end++
 		}
-		d := Diorama{Index: i32(data, hdr), BG: string(data[i:end]), Saved: when, start: hdr}
+		d := Diorama{Index: i32(data, hdr), BG: string(data[i:end]), Saved: when, start: hdr, tail: hdr}
 		if nm, _, ok := fstringName(data, end+1); ok {
 			d.Name = nm
 		}
@@ -1775,37 +1809,38 @@ func scanDioramas(path string) []Diorama {
 		}
 		out = append(out, d)
 	}
-	// レコード全体: [04 00 00 00 07 00 00 00 KIT...] から次のレコード/設計図セクションまで
-	pat := []byte{4, 0, 0, 0, 7, 0, 0, 0, 'K', 'I', 'T'}
-	var starts []int
-	for i := 0; i+len(pat) < len(data); {
-		j := bytes.Index(data[i:], pat)
-		if j < 0 {
-			break
-		}
-		starts = append(starts, i+j)
-		i += j + 1
-	}
+	// レコード境界: セクションは [version=2][count] の後にレコードが
+	// 連続し、各レコードは [オブジェクト群][尾部ヘッダ+テキスト設定]。
+	// 次レコード開始は、前の尾部より後で最初に現れるレコード開始
+	// パターン。最後のレコードは設計図セクション手前のトレーラまで。
 	bpStart := len(data)
 	if sec, err := locateSection(data); err == nil {
 		bpStart = sec.CountOff - 4 - 28
 	}
-	for i := range out {
-		// このジオラマの尾部ヘッダ(out[i].start)を含むレコード開始を探す
-		rs := -1
-		for _, st := range starts {
-			if st < out[i].start {
-				rs = st
+	if len(out) == 0 {
+		return out
+	}
+	starts := make([]int, len(out))
+	// 先頭レコード開始 = セクションヘッダ [2][count] の直後
+	for i := 0; i+8 < out[0].tail; i++ {
+		if i32(data, i) == 2 && int(i32(data, i+4)) == len(out) && isDioramaRecordStart(data, i+8) {
+			starts[0] = i + 8
+		}
+	}
+	for i := 1; i < len(out); i++ {
+		for pos := out[i-1].tail + 1; pos < out[i].tail; pos++ {
+			if isDioramaRecordStart(data, pos) {
+				starts[i] = pos
+				break
 			}
 		}
-		if rs >= 0 {
+	}
+	for i := range out {
+		out[i].start = starts[i]
+		if i+1 < len(out) {
+			out[i].end = starts[i+1]
+		} else {
 			out[i].end = bpStart
-			for _, st := range starts {
-				if st > rs && st < out[i].end {
-					out[i].end = st
-				}
-			}
-			out[i].start = rs
 		}
 	}
 	return out
@@ -1864,9 +1899,13 @@ func mergeLibraryFrom(dst, src string) {
 	if src == "" || src == dst {
 		return
 	}
+	deleted := loadDeletedLibraryFiles(dst)
 	for _, pat := range []string{"*.gb4bp", "*.gb4dio", "part_names.json"} {
 		files, _ := filepath.Glob(filepath.Join(src, pat))
 		for _, f := range files {
+			if deleted[filepath.Base(f)] {
+				continue // 削除済み項目は旧フォルダから復活させない
+			}
 			target := filepath.Join(dst, filepath.Base(f))
 			if _, err := os.Stat(target); err == nil {
 				continue
@@ -2012,7 +2051,7 @@ func serve(lib Library) error {
 	mux.HandleFunc("/api/delete", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ File string }
 		json.NewDecoder(r.Body).Decode(&req)
-		err := os.Remove(filepath.Join(lib.Folder, filepath.Base(req.File)))
+		err := deleteLibraryFile(lib.Folder, req.File)
 		if err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
@@ -2028,10 +2067,11 @@ func serve(lib Library) error {
 			return
 		}
 		for _, d := range scanDioramas(defaultSavePath()) {
-			if d.Index == req.Index && d.end > d.start {
+			if d.Index == req.Index && d.start > 0 && d.end > d.start {
 				os.MkdirAll(lib.Folder, 0o755)
 				name := fmt.Sprintf("diorama_%d_%s.gb4dio", d.Index+1, time.Now().Format("20060102_150405"))
 				os.WriteFile(filepath.Join(lib.Folder, name), data[d.start:d.end], 0o644)
+				clearDeletedLibraryFile(lib.Folder, name)
 				json.NewEncoder(w).Encode(map[string]any{"file": name})
 				return
 			}
@@ -2058,6 +2098,7 @@ func serve(lib Library) error {
 		if _, err := os.Stat(path); err != nil {
 			os.WriteFile(path, raw, 0o644)
 		}
+		clearDeletedLibraryFile(lib.Folder, filepath.Base(path))
 		json.NewEncoder(w).Encode(map[string]any{"name": rec.Name})
 	})
 	mux.HandleFunc("/api/delete-save-blueprint", func(w http.ResponseWriter, r *http.Request) {
@@ -2125,7 +2166,7 @@ func serve(lib Library) error {
 				target = &dios[i]
 			}
 		}
-		if target == nil {
+		if target == nil || target.start <= 0 || target.end <= target.start {
 			json.NewEncoder(w).Encode(map[string]any{"error": "ジオラマが見つかりませんでした"})
 			return
 		}
@@ -2141,9 +2182,8 @@ func serve(lib Library) error {
 		rest := scanDioramas(tmp)
 		os.Remove(tmp)
 		for i, d := range rest {
-			bi := bytes.Index(out[d.start:d.end], []byte("BP_SM_D_OBJ"))
-			if bi >= 16 {
-				binary.LittleEndian.PutUint32(out[d.start+bi-16:], uint32(i))
+			if d.tail >= 0 && d.tail+4 <= len(out) {
+				binary.LittleEndian.PutUint32(out[d.tail:], uint32(i))
 			}
 		}
 		backup, err := createSaveBackup(lib.Folder, data, "ジオラマ削除")
@@ -2160,7 +2200,7 @@ func serve(lib Library) error {
 	mux.HandleFunc("/api/diorama-delete", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ File string }
 		json.NewDecoder(r.Body).Decode(&req)
-		err := os.Remove(filepath.Join(lib.Folder, filepath.Base(req.File)))
+		err := deleteLibraryFile(lib.Folder, req.File)
 		if err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
@@ -2184,8 +2224,8 @@ func serve(lib Library) error {
 			json.NewEncoder(w).Encode(map[string]any{"error": "古い形式のジオラマファイルです。v21でライブラリに保存し直してください"})
 			return
 		}
-		bi := bytes.Index(raw, []byte("BP_SM_D_OBJ"))
-		if bi < 16 {
+		bi := findValidatedDioramaTail(raw)
+		if bi < 0 {
 			json.NewEncoder(w).Encode(map[string]any{"error": "ジオラマファイルが壊れています"})
 			return
 		}
@@ -2204,7 +2244,7 @@ func serve(lib Library) error {
 			return
 		}
 		raw2 := append([]byte{}, raw...)
-		binary.LittleEndian.PutUint32(raw2[bi-16:], uint32(len(dios)))
+		binary.LittleEndian.PutUint32(raw2[bi:], uint32(len(dios)))
 		last := dios[len(dios)-1]
 		backup, err := createSaveBackup(lib.Folder, data, "ジオラマ書き戻し")
 		if err != nil {
