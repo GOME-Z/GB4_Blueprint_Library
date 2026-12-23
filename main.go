@@ -36,7 +36,39 @@ import (
 )
 
 var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+// 色セクション開始署名。色バイト（8〜10バイト目）はセーブにより
+// 白（ff ff ff）とは限らないためワイルドカードとして扱う。
 var nextSectionSig = []byte{0x3c, 0, 0, 0, 1, 0, 0, 0, 0xff, 0xff, 0xff, 0x64, 1, 0, 0, 0}
+
+func matchNextSectionSig(data []byte, pos int) bool {
+	if pos < 0 || pos+len(nextSectionSig) > len(data) {
+		return false
+	}
+	for i, b := range nextSectionSig {
+		if i >= 8 && i <= 10 {
+			continue // 色バイトは任意
+		}
+		if data[pos+i] != b {
+			return false
+		}
+	}
+	return true
+}
+
+func findNextSectionSig(data []byte, start int) int {
+	for pos := start; pos+len(nextSectionSig) <= len(data); {
+		idx := bytes.Index(data[pos:], nextSectionSig[:8])
+		if idx < 0 {
+			return -1
+		}
+		pos += idx
+		if matchNextSectionSig(data, pos) {
+			return pos
+		}
+		pos++
+	}
+	return -1
+}
 
 const (
 	ticksMin  = 637000000000000000
@@ -180,6 +212,22 @@ func findNextRecord(data []byte, start, expectIndex int) (Record, bool) {
 	}
 }
 
+// 次のレコードを探す。スロット番号は0〜count-1の未使用のものだけ受ける。
+func findNextRecordAny(data []byte, start, count int, seen map[int]bool) (Record, bool) {
+	pos := start
+	for {
+		idx := bytes.Index(data[pos:], []byte{7, 0, 0, 0})
+		if idx < 0 {
+			return Record{}, false
+		}
+		pos += idx
+		if r, ok := parseHeader(data, pos, -1); ok && r.Index >= 0 && r.Index < count && !seen[r.Index] {
+			return r, true
+		}
+		pos++
+	}
+}
+
 func locateSection(data []byte) (Section, error) {
 	pos := 0
 	for {
@@ -195,18 +243,27 @@ func locateSection(data []byte) (Section, error) {
 		if count >= 0 && count <= 500 {
 			recStart := pos + 8
 			if count == 0 {
-				if recStart+len(nextSectionSig) <= len(data) &&
-					bytes.Equal(data[recStart:recStart+len(nextSectionSig)], nextSectionSig) {
+				if matchNextSectionSig(data, recStart) {
 					return Section{CountOff: pos + 4, SectionEnd: recStart}, nil
 				}
-			} else if hdr, ok := parseHeader(data, recStart, 0); ok {
+			} else if hdr, ok := parseHeader(data, recStart, -1); ok && hdr.Index < count {
+				// レコードはスロット番号順に並んでいるとは限らない
+				// （別プラットフォーム版等）。並び順を問わずcount件を
+				// 順に拾い、スロット番号集合が0〜count-1であることを
+				// 検証する。表示・操作用にスロット番号順へ並べ替える。
 				records := []Record{}
+				seen := map[int]bool{}
 				cur := hdr
 				valid := true
 				sectionEnd := 0
 				for k := 0; k < count; k++ {
+					if cur.Index < 0 || cur.Index >= count || seen[cur.Index] {
+						valid = false
+						break
+					}
+					seen[cur.Index] = true
 					if k+1 < count {
-						nxt, ok := findNextRecord(data, cur.Start+30, k+1)
+						nxt, ok := findNextRecordAny(data, cur.Start+30, count, seen)
 						if !ok {
 							valid = false
 							break
@@ -215,17 +272,20 @@ func locateSection(data []byte) (Section, error) {
 						records = append(records, cur)
 						cur = nxt
 					} else {
-						end := bytes.Index(data[cur.Start+30:], nextSectionSig)
+						end := findNextSectionSig(data, cur.Start+30)
 						if end < 0 {
 							valid = false
 							break
 						}
-						sectionEnd = cur.Start + 30 + end
+						sectionEnd = end
 						cur.End = sectionEnd
 						records = append(records, cur)
 					}
 				}
-				if valid {
+				if valid && len(seen) == count {
+					sort.Slice(records, func(a, b int) bool {
+						return records[a].Index < records[b].Index
+					})
 					return Section{CountOff: pos + 4, Records: records, SectionEnd: sectionEnd}, nil
 				}
 			}
@@ -669,7 +729,7 @@ func patternInfo(seg []byte) string {
 		tex = string(seg[ci:e])
 	}
 	base := ni + 9 // ノーマル強度 float の位置
-	if base+92 > len(seg) {
+	if base+96 > len(seg) {
 		return ""
 	}
 	f32 := func(o int) float64 {
@@ -940,7 +1000,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.26"
+const appVersion = "v1.0.27"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
