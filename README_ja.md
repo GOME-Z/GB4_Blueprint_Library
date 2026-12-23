@@ -218,6 +218,9 @@ Python不要。`GB4_Blueprint_Library.exe` をダブルクリックするだけ�
     セーブ本体・ライブラリの設計図／ジオラマ・旧形式バックアップは
     自動削除されません。
 
+## v1.0.26 の変更
+- GitHub ReleaseにEXE単体も添付するようにし、Check UpdateはEXEアセットを優先してダウンロードします（EXEがなければzip）。
+
 ## v1.0.25 の変更
 
 - 「Check Update」ボタンを追加。GitHub Releases（プライベートリポジトリ
