@@ -1000,7 +1000,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.27"
+const appVersion = "v1.0.28"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
@@ -1691,7 +1691,7 @@ async function checkUpdate(){
     if(r.error){ st.textContent=r.error; if(!r.hasToken) showUpdateToken(); return; }
     if(r.updateAvailable){
       pendingUpdate=r;
-      st.innerHTML='新しいバージョン '+esc(r.latest)+' があります（現在 '+esc(r.current)+'） <button onclick="downloadUpdate()">ダウンロード</button>';
+      st.innerHTML='新しいバージョン '+esc(r.latest)+' があります（現在 '+esc(r.current)+'） <button onclick="downloadUpdate()">上書き更新</button>';
     } else { st.textContent='最新バージョンです（'+r.current+'）'; }
   }catch(e){ st.textContent='更新確認に失敗しました: '+e; }
 }
@@ -1699,7 +1699,13 @@ async function downloadUpdate(){
   if(!pendingUpdate) return;
   const st=document.getElementById('updateStatus'); st.textContent='ダウンロード中…';
   const r=await (await fetch('/api/download-update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assetId:pendingUpdate.assetId,assetName:pendingUpdate.assetName})})).json();
-  st.textContent=r.error?('ダウンロード失敗: '+r.error):('ダウンロード完了: '+r.path+'（解凍して新しいEXEを使ってください）');
+  if(r.error){ st.textContent='更新失敗: '+r.error; return; }
+  if(r.replaced){ st.innerHTML='更新完了: '+esc(r.path)+' を上書きしました <button onclick="restartUpdate()">再起動</button>'; }
+  else { st.textContent='ダウンロード完了: '+r.path+'（解凍して新しいEXEを使ってください）'; }
+}
+async function restartUpdate(){
+  const st=document.getElementById('updateStatus'); st.textContent='再起動中…新しい画面が開きます';
+  try{ await fetch('/api/restart-update',{method:'POST'}); }catch(e){}
 }
 function showUpdateToken(){
   const box=document.getElementById('modalBox'); box.className='box';
@@ -2306,6 +2312,7 @@ func openBrowser(url string) {
 }
 
 func main() {
+	cleanupOldExe()
 	exe, _ := os.Executable()
 	lib := Library{Folder: filepath.Join(filepath.Dir(exe), "library")}
 	if la := os.Getenv("LOCALAPPDATA"); la != "" {
