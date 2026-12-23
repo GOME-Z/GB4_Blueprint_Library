@@ -4,7 +4,7 @@ Python不要。`GB4_Blueprint_Library.exe` をダブルクリックするだけ�
 ブラウザでUIが開き、設計図をサムネイル付きで一覧表示します。
 
 ## 使い方
-
+part_names.csvをexeと同じファイルか、ライブラリ（%LOCALAPPDATA%\GB4_Blueprint_Library\library）に保存してください。
 1. ゲームを完全に終了する
 2. `GB4_Blueprint_Library.exe` をダブルクリック
    （黒いウィンドウが出て、ブラウザが自動で開きます。
