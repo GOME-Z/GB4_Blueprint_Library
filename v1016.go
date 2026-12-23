@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"os"
@@ -172,11 +171,7 @@ func currentMachineEntry(path string) *Entry {
 		saved = st.ModTime().Format("2006/01/02 15:04")
 	}
 	e := &Entry{Name: name, Saved: saved, Size: len(raw)}
-	e.Parts, e.Mats, e.Colors, e.Paint, e.Parts2 = extractDetail(raw)
-	e.BPPaint, e.Weather, e.Decal, e.Flags = extraDetail(raw)
-	if pngBytes := thumbnailPNG(raw); pngBytes != nil {
-		e.Thumb = "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
-	}
+	applyDetail(e, raw, false)
 	return e
 }
 
@@ -239,13 +234,19 @@ type decalSlot struct {
 
 // オフセットが属するパーツの表示ラベルとタブ名を返す
 func partLabelAt(raw []byte, off int) (string, string) {
+	return partLabelIn(partBlocks(raw), bpBlocks(raw), off)
+}
+
+// ブロック一覧は呼び出し側で1回だけ作る（デカールごとに再計算すると
+// 大きいセーブで数十秒かかるため。v1.0.29）
+func partLabelIn(blocks []partBlock, bps []bpBlock, off int) (string, string) {
 	label, tab := "", ""
-	for _, b := range partBlocks(raw) {
+	for _, b := range blocks {
 		if off >= b.start && off < b.end {
 			return b.label, b.tab
 		}
 	}
-	for _, bp := range bpBlocks(raw) {
+	for _, bp := range bps {
 		if off >= bp.start && off < bp.start+2200 {
 			label, tab = bp.tab, bp.tab
 		}
@@ -254,6 +255,8 @@ func partLabelAt(raw []byte, off int) (string, string) {
 }
 
 func decalSlots(raw []byte) []decalSlot {
+	blocks := partBlocks(raw)
+	bps := bpBlocks(raw)
 	var out []decalSlot
 	for _, m := range decalPathRe.FindAllSubmatchIndex(raw, -1) {
 		tex, kind := "", "デカール"
@@ -275,7 +278,7 @@ func decalSlots(raw []byte) []decalSlot {
 		if i32(raw, base-4) != 3 {
 			continue
 		}
-		part, tab := partLabelAt(raw, m[0])
+		part, tab := partLabelIn(blocks, bps, m[0])
 		out = append(out, decalSlot{tex: tex, kind: kind, part: part, tab: tab,
 			slotOffs: []int{base, base + 20, base + 40}})
 	}
