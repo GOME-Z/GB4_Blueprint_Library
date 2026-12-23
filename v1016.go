@@ -197,6 +197,7 @@ func (l Library) saveCurrentMachine(savePath, name string) (string, error) {
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		return "", err
 	}
+	clearDeletedLibraryFile(l.Folder, filepath.Base(path))
 	// 再パース検証
 	check, err := os.ReadFile(path)
 	if err != nil {
