@@ -100,6 +100,7 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 			json.NewDecoder(r.Body).Decode(&req)
 			c := loadAppConfig()
 			c.GitHubToken = strings.TrimSpace(req.Token)
+			logInfof("GitHubトークン設定: 設定済み=%v（値自体は記録しません）", c.GitHubToken != "")
 			if err := saveAppConfig(c); err != nil {
 				json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 				return
@@ -114,9 +115,11 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 		}
 		rel, err := fetchLatestRelease()
 		if err != nil {
+			logErrorf("Check Update失敗 err=%v", err)
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "hasToken": true})
 			return
 		}
+		logInfof("Check Update: 現在=%s 最新=%s 更新あり=%v", appVersion, rel.TagName, versionNewer(rel.TagName, appVersion))
 		assetName := ""
 		var assetID, assetSize int64
 		// v1.0.28: 固定名EXEを最優先、次にバージョン付きEXE、なければzip。
@@ -127,7 +130,9 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 			}
 		}
 		for _, ext := range []string{".exe", ".zip"} {
-			if assetName != "" { break }
+			if assetName != "" {
+				break
+			}
 			for _, a := range rel.Assets {
 				if strings.HasSuffix(strings.ToLower(a.Name), ext) && !strings.Contains(strings.ToLower(a.Name), "source") {
 					assetName, assetID, assetSize = a.Name, a.ID, a.Size
@@ -155,8 +160,10 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 			json.NewEncoder(w).Encode(map[string]any{"error": "ダウンロード対象が不正です"})
 			return
 		}
+		logInfof("更新ダウンロード開始 asset=%s id=%d", req.AssetName, req.AssetID)
 		resp, err := ghRequest("GET", fmt.Sprintf("https://api.github.com/repos/%s/releases/assets/%d", updateRepo, req.AssetID), "application/octet-stream")
 		if err != nil {
+			logErrorf("更新ダウンロード失敗 asset=%s err=%v", req.AssetName, err)
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
@@ -189,9 +196,11 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 		if isExeAsset(req.AssetName) {
 			exePath, err := replaceCurrentExe(dest)
 			if err != nil {
+				logErrorf("更新EXE置き換え失敗 err=%v", err)
 				json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 				return
 			}
+			logInfof("更新EXE置き換え完了 path=%s size=%d", exePath, n)
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "path": exePath, "size": n, "replaced": true})
 			return
 		}
