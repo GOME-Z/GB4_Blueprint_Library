@@ -74,8 +74,9 @@ func machineNameBefore(data []byte, thumbStart int) (string, int) {
 
 // 現在の機体を設計図レコード形式に組み立てる（表示・ライブラリ保存用）
 func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
-	sec, err := locateSection(data)
+	sec, diag, err := locateSectionDiag(data)
 	if err != nil {
+		logErrorf("現在の機体: セクション検出失敗のため読めません %s err=%v", diag, err)
 		return nil, "", false
 	}
 	limit := sec.CountOff - 4
@@ -84,6 +85,7 @@ func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
 	}
 	thumbStart, thumbSize := findCurrentThumb(data, limit)
 	if thumbStart < 0 {
+		logErrorf("現在の機体: サムネイルが見つかりません limit=%d", limit)
 		return nil, "", false
 	}
 	machineName, machineNameBytes := machineNameBefore(data, thumbStart)
@@ -109,6 +111,7 @@ func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
 		}
 	}
 	if gunplaStart < 0 || gunplaStart >= thumbStart {
+		logErrorf("現在の機体: 本体開始位置が見つかりません gunplaStart=%d thumbStart=%d", gunplaStart, thumbStart)
 		return nil, "", false
 	}
 	// ガンプラ本体の終端: motion_ 文字列の後の
@@ -147,8 +150,10 @@ func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
 	out.WriteByte(0x20) // 設計図ボディの末尾バイト
 	raw := out.Bytes()
 	if _, ok := parseHeader(raw, 0, -1); !ok {
+		logErrorf("現在の機体: 組み立てたレコードのヘッダ検証失敗 name=%q size=%d", name, len(raw))
 		return nil, "", false
 	}
+	logInfof("現在の機体読込成功 name=%q size=%d", name, len(raw))
 	return raw, machineName, true
 }
 
