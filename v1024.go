@@ -251,9 +251,11 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 			return
 		}
 		if err := os.Remove(path); err != nil {
+			logErrorf("バックアップ削除失敗 path=%s err=%v", path, err)
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
+		logInfof("バックアップ削除完了 file=%s", filepath.Base(path))
 		json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/api/backup-restore", func(w http.ResponseWriter, r *http.Request) {
@@ -275,10 +277,12 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
-		if _, err := locateSection(data); err != nil {
+		if _, diag, err := locateSectionDiag(data); err != nil {
+			logErrorf("バックアップ復元: 復元元が読めません file=%s %s err=%v", filepath.Base(path), diag, err)
 			json.NewEncoder(w).Encode(map[string]any{"error": "このファイルはセーブデータとして読み取れません: " + err.Error()})
 			return
 		}
+		logInfof("バックアップ復元開始 file=%s", filepath.Base(path))
 		// 復元前に現在のセーブをバックアップする
 		cur, err := os.ReadFile(savePath)
 		if err != nil {
@@ -301,6 +305,7 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 				return
 			}
 		}
+		logInfof("バックアップ復元完了 file=%s 復元前バックアップ=%s", filepath.Base(path), filepath.Base(backup))
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "backup": backup})
 	})
 }
