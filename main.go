@@ -215,8 +215,20 @@ func findNextRecord(data []byte, start, expectIndex int) (Record, bool) {
 	}
 }
 
-// 次のレコードを探す。スロット番号は0〜count-1の未使用のものだけ受ける。
-func findNextRecordAny(data []byte, start, count int, seen map[int]bool) (Record, bool) {
+// スロット番号の上限。ゲーム表示上限は50件、セーブには51件まで
+// 入ることを確認済みだが、ゲーム内で設計図を削除するとスロット番号は
+// 詰め直されず欠番が残る（v1.0.31で実物確認: 7件で番号0,1,2,3,4,7,6）。
+// 番号が件数以上になることがあるため、件数ではなくこの上限で検証する。
+// 51件＋欠番の余裕を見て99まで許容し、それ以上は誤検出として弾く。
+// 名前・日時・zstdサムネイル・次セクション署名の検証は従来通り維持する。
+const maxBlueprintIndex = 99
+
+func validBlueprintIndex(index int) bool {
+	return index >= 0 && index <= maxBlueprintIndex
+}
+
+// 次のレコードを探す。欠番を許容し、未使用のスロット番号だけ受ける。
+func findNextRecordAny(data []byte, start int, seen map[int]bool) (Record, bool) {
 	pos := start
 	for {
 		idx := bytes.Index(data[pos:], []byte{7, 0, 0, 0})
@@ -224,51 +236,108 @@ func findNextRecordAny(data []byte, start, count int, seen map[int]bool) (Record
 			return Record{}, false
 		}
 		pos += idx
-		if r, ok := parseHeader(data, pos, -1); ok && r.Index >= 0 && r.Index < count && !seen[r.Index] {
+		if r, ok := parseHeader(data, pos, -1); ok && validBlueprintIndex(r.Index) && !seen[r.Index] {
 			return r, true
 		}
 		pos++
 	}
 }
 
+// sectionIndexes はスロット番号一覧（表示・ログ用）。
+func sectionIndexes(sec Section) []int {
+	out := make([]int, len(sec.Records))
+	for i, r := range sec.Records {
+		out[i] = r.Index
+	}
+	return out
+}
+
+// scanValidRecordHeaders はファイル全体から設計図レコードらしい
+// ヘッダ（名前・日時・zstdサムネイル検証済み）を拾う。セクション検出に
+// 失敗したときの診断用（ログに番号一覧を残す）。
+func scanValidRecordHeaders(data []byte) []Record {
+	var out []Record
+	pos := 0
+	for {
+		idx := bytes.Index(data[pos:], []byte{7, 0, 0, 0})
+		if idx < 0 {
+			return out
+		}
+		pos += idx
+		if r, ok := parseHeader(data, pos, -1); ok && validBlueprintIndex(r.Index) {
+			out = append(out, r)
+		}
+		pos++
+	}
+}
+
 func locateSection(data []byte) (Section, error) {
+	sec, _, err := locateSectionDiag(data)
+	return sec, err
+}
+
+// locateSectionDiag は設計図セクションを探し、失敗時はどの検証で
+// 落ちたか分かる診断文字列も返す（デバッグログ用）。
+func locateSectionDiag(data []byte) (Section, string, error) {
+	var failures []string
 	pos := 0
 	for {
 		idx := bytes.Index(data[pos:], []byte{2, 0, 0, 0})
 		if idx < 0 {
-			return Section{}, fmt.Errorf("設計図セクションが見つかりませんでした（セーブ形式が想定と異なる可能性）")
+			diag := fmt.Sprintf("セーブサイズ=%d 有効な設計図ヘッダ=%d件", len(data), 0)
+			if hdrs := scanValidRecordHeaders(data); len(hdrs) > 0 {
+				indexes := make([]int, len(hdrs))
+				for i, h := range hdrs {
+					indexes[i] = h.Index
+				}
+				diag = fmt.Sprintf("セーブサイズ=%d 有効な設計図ヘッダ=%d件 スロット番号(ファイル順)=%v", len(data), len(hdrs), indexes)
+			}
+			if len(failures) > 0 {
+				diag += " 候補の失敗理由: " + strings.Join(failures, " / ")
+			}
+			return Section{}, diag, fmt.Errorf("設計図セクションが見つかりませんでした（セーブ形式が想定と異なる可能性）")
 		}
 		pos += idx
 		if pos+8 > len(data) {
-			return Section{}, fmt.Errorf("設計図セクションが見つかりませんでした")
+			return Section{}, fmt.Sprintf("セーブサイズ=%d 末尾で候補が途切れた offset=%d", len(data), pos), fmt.Errorf("設計図セクションが見つかりませんでした")
 		}
 		count := i32(data, pos+4)
 		if count >= 0 && count <= 500 {
 			recStart := pos + 8
 			if count == 0 {
 				if matchNextSectionSig(data, recStart) {
-					return Section{CountOff: pos + 4, SectionEnd: recStart}, nil
+					return Section{CountOff: pos + 4, SectionEnd: recStart}, "設計図0件", nil
 				}
-			} else if hdr, ok := parseHeader(data, recStart, -1); ok && hdr.Index < count {
-				// レコードはスロット番号順に並んでいるとは限らない
-				// （別プラットフォーム版等）。並び順を問わずcount件を
-				// 順に拾い、スロット番号集合が0〜count-1であることを
-				// 検証する。表示・操作用にスロット番号順へ並べ替える。
+			} else if hdr, ok := parseHeader(data, recStart, -1); ok {
+				if !validBlueprintIndex(hdr.Index) {
+					if len(failures) < 5 {
+						failures = append(failures, fmt.Sprintf("offset=%d count=%d 先頭スロット番号=%d が上限%d超", pos, count, hdr.Index, maxBlueprintIndex))
+					}
+					pos++
+					continue
+				}
+				// レコードはスロット番号順に並んでいるとは限らず、
+				// 削除による欠番もある（v1.0.31）。並び順を問わず
+				// count件を順に拾い、スロット番号が重複しないこと
+				// だけを検証する。表示・操作用に番号順へ並べ替える。
 				records := []Record{}
 				seen := map[int]bool{}
 				cur := hdr
 				valid := true
+				failReason := ""
 				sectionEnd := 0
 				for k := 0; k < count; k++ {
-					if cur.Index < 0 || cur.Index >= count || seen[cur.Index] {
+					if !validBlueprintIndex(cur.Index) || seen[cur.Index] {
 						valid = false
+						failReason = fmt.Sprintf("%d件目 スロット番号=%d が範囲外または重複", k+1, cur.Index)
 						break
 					}
 					seen[cur.Index] = true
 					if k+1 < count {
-						nxt, ok := findNextRecordAny(data, cur.Start+30, count, seen)
+						nxt, ok := findNextRecordAny(data, cur.Start+30, seen)
 						if !ok {
 							valid = false
+							failReason = fmt.Sprintf("%d件目(スロット%d)の次レコードが見つからない count=%d", k+1, cur.Index, count)
 							break
 						}
 						cur.End = nxt.Start
@@ -278,6 +347,7 @@ func locateSection(data []byte) (Section, error) {
 						end := findNextSectionSig(data, cur.Start+30)
 						if end < 0 {
 							valid = false
+							failReason = fmt.Sprintf("最終レコード(スロット%d)の後に次セクション署名が見つからない count=%d", cur.Index, count)
 							break
 						}
 						sectionEnd = end
@@ -289,7 +359,11 @@ func locateSection(data []byte) (Section, error) {
 					sort.Slice(records, func(a, b int) bool {
 						return records[a].Index < records[b].Index
 					})
-					return Section{CountOff: pos + 4, Records: records, SectionEnd: sectionEnd}, nil
+					sec := Section{CountOff: pos + 4, Records: records, SectionEnd: sectionEnd}
+					return sec, fmt.Sprintf("設計図%d件 スロット番号=%v", len(records), sectionIndexes(sec)), nil
+				}
+				if len(failures) < 5 && failReason != "" {
+					failures = append(failures, fmt.Sprintf("offset=%d count=%d %s", pos, count, failReason))
 				}
 			}
 		}
@@ -384,12 +458,15 @@ func (l Library) entries(withThumb bool) ([]Entry, error) {
 func (l Library) importFromSave(savePath string) (added, skipped []string, err error) {
 	data, err := os.ReadFile(savePath)
 	if err != nil {
+		logErrorf("セーブから取り込み: 読込失敗 path=%s err=%v", savePath, err)
 		return nil, nil, err
 	}
-	sec, err := locateSection(data)
+	sec, diag, err := locateSectionDiag(data)
 	if err != nil {
+		logErrorf("セーブから取り込み: セクション検出失敗 path=%s %s err=%v", savePath, diag, err)
 		return nil, nil, err
 	}
+	logInfof("セーブから取り込み開始: path=%s %s", savePath, diag)
 	if err := os.MkdirAll(l.Folder, 0o755); err != nil {
 		return nil, nil, err
 	}
@@ -406,65 +483,155 @@ func (l Library) importFromSave(savePath string) (added, skipped []string, err e
 		clearDeletedLibraryFile(l.Folder, filepath.Base(path))
 		added = append(added, rec.Name)
 	}
+	logInfof("セーブから取り込み完了: 新規%d件 %q 重複スキップ%d件", len(added), added, len(skipped))
 	return added, skipped, nil
+}
+
+// freeBlueprintIndexes は既存スロット番号と衝突しない空き番号を
+// 小さい順に n 個返す（欠番があればそこを先に使う。v1.0.31）。
+func freeBlueprintIndexes(sec Section, n int) []int {
+	used := map[int]bool{}
+	for _, rec := range sec.Records {
+		used[rec.Index] = true
+	}
+	out := []int{}
+	for i := 0; len(out) < n; i++ {
+		if !used[i] {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// buildExportedSave は既存レコードをそのまま（スロット番号保持）残し、
+// 新規レコードに空き番号を割り当ててセーブ全体を組み立て、再パースで
+// 件数・名前・スロット番号を検証する。
+func buildExportedSave(data []byte, sec Section, newRaws [][]byte) ([]byte, []int, error) {
+	assigned := freeBlueprintIndexes(sec, len(newRaws))
+	var out bytes.Buffer
+	out.Write(data[:sec.CountOff])
+	binary.Write(&out, binary.LittleEndian, int32(len(sec.Records)+len(newRaws)))
+	type expectRec struct {
+		name  string
+		index int
+	}
+	var expect []expectRec
+	for _, rec := range sec.Records {
+		expect = append(expect, expectRec{rec.Name, rec.Index})
+		out.Write(data[rec.Start:rec.End])
+	}
+	for i, raw := range newRaws {
+		name, _, _ := fstringName(raw, 4)
+		expect = append(expect, expectRec{name, assigned[i]})
+		out.Write(reindexRecord(raw, assigned[i]))
+	}
+	out.Write(data[sec.SectionEnd:])
+	check, diag, err := locateSectionDiag(out.Bytes())
+	if err != nil {
+		return nil, nil, fmt.Errorf("検証失敗: %w（%s）", err, diag)
+	}
+	if len(check.Records) != len(expect) {
+		return nil, nil, fmt.Errorf("検証失敗: 件数不一致（期待%d件 実際%d件）", len(expect), len(check.Records))
+	}
+	// check.Records はスロット番号順。期待側も番号順に並べて比べる。
+	sort.Slice(expect, func(a, b int) bool { return expect[a].index < expect[b].index })
+	for i, r := range check.Records {
+		if r.Name != expect[i].name || r.Index != expect[i].index {
+			return nil, nil, fmt.Errorf("検証失敗: スロット%d「%s」が一致しません（実際 スロット%d「%s」）", expect[i].index, expect[i].name, r.Index, r.Name)
+		}
+	}
+	return out.Bytes(), assigned, nil
+}
+
+// buildDeletedSave は番号順リストの sortedPos 番目を削除したセーブを
+// 組み立てる。残りのスロット番号はゲーム本来の挙動に合わせ詰め直さず
+// 保持する（v1.0.31。従来は連番に振り直していたが、欠番のあるセーブが
+// ゲームで正常表示される以上、元の番号を変えない方が安全）。
+func buildDeletedSave(data []byte, sec Section, sortedPos int) ([]byte, Record, error) {
+	if sortedPos < 0 || sortedPos >= len(sec.Records) {
+		return nil, Record{}, fmt.Errorf("設計図が見つかりませんでした")
+	}
+	removed := sec.Records[sortedPos]
+	var out bytes.Buffer
+	out.Write(data[:sec.CountOff])
+	binary.Write(&out, binary.LittleEndian, int32(len(sec.Records)-1))
+	var expect []Record
+	for i, rec := range sec.Records {
+		if i == sortedPos {
+			continue
+		}
+		expect = append(expect, rec)
+		out.Write(data[rec.Start:rec.End]) // スロット番号はそのまま保持
+	}
+	out.Write(data[sec.SectionEnd:])
+	check, diag, err := locateSectionDiag(out.Bytes())
+	if err != nil {
+		return nil, removed, fmt.Errorf("検証失敗: %w（%s）", err, diag)
+	}
+	if len(check.Records) != len(expect) {
+		return nil, removed, fmt.Errorf("検証失敗: 件数不一致（期待%d件 実際%d件）", len(expect), len(check.Records))
+	}
+	for i, r := range check.Records {
+		if r.Name != expect[i].Name || r.Index != expect[i].Index {
+			return nil, removed, fmt.Errorf("検証失敗: スロット%d「%s」が一致しません（実際 スロット%d「%s」）", expect[i].Index, expect[i].Name, r.Index, r.Name)
+		}
+	}
+	return out.Bytes(), removed, nil
 }
 
 func (l Library) exportToSave(savePath string, files []string) (backup string, err error) {
 	data, err := os.ReadFile(savePath)
 	if err != nil {
+		logErrorf("設計図書き戻し: セーブ読込失敗 path=%s err=%v", savePath, err)
 		return "", err
 	}
-	sec, err := locateSection(data)
+	sec, diag, err := locateSectionDiag(data)
 	if err != nil {
+		logErrorf("設計図書き戻し: セクション検出失敗 path=%s %s err=%v", savePath, diag, err)
 		return "", err
 	}
 	if len(sec.Records)+len(files) > maxActive {
-		return "", fmt.Errorf("設計図スロットが足りません（セーブ内%d件＋書き戻し%d件、上限%d件）。先にあと%d件分削除してください", len(sec.Records), len(files), maxActive, len(sec.Records)+len(files)-maxActive)
+		err := fmt.Errorf("設計図スロットが足りません（セーブ内%d件＋書き戻し%d件、上限%d件）。先にあと%d件分削除してください", len(sec.Records), len(files), maxActive, len(sec.Records)+len(files)-maxActive)
+		logErrorf("設計図書き戻し: %v", err)
+		return "", err
 	}
-	var out bytes.Buffer
-	out.Write(data[:sec.CountOff])
-	binary.Write(&out, binary.LittleEndian, int32(len(sec.Records)+len(files)))
-	var expect []string
-	for _, rec := range sec.Records {
-		expect = append(expect, rec.Name)
-		out.Write(data[rec.Start:rec.End])
-	}
-	for i, fn := range files {
+	var newRaws [][]byte
+	var names []string
+	for _, fn := range files {
 		// パストラバーサル防止: ファイル名のみ許可
 		raw, err := os.ReadFile(filepath.Join(l.Folder, filepath.Base(fn)))
 		if err != nil {
+			logErrorf("設計図書き戻し: ライブラリファイル読込失敗 file=%s err=%v", filepath.Base(fn), err)
 			return "", err
 		}
 		name, _, _ := fstringName(raw, 4)
-		expect = append(expect, name)
+		names = append(names, name)
 		// 旧バージョンで日本語名がUTF-8（正の長さ）で書かれた
 		// ライブラリ設計図も、書き戻し時にゲーム形式（UTF-16負長）へ直す
 		if fixed, err := renameRecord(raw, name); err == nil {
 			raw = fixed
 		}
-		out.Write(reindexRecord(raw, len(sec.Records)+i))
+		newRaws = append(newRaws, raw)
 	}
-	out.Write(data[sec.SectionEnd:])
-	// 検証
-	check, err := locateSection(out.Bytes())
+	out, assigned, err := buildExportedSave(data, sec, newRaws)
 	if err != nil {
-		return "", fmt.Errorf("検証失敗: %w", err)
-	}
-	if len(check.Records) != len(expect) {
-		return "", fmt.Errorf("検証失敗: 件数不一致")
-	}
-	for i, r := range check.Records {
-		if r.Name != expect[i] || r.Index != i {
-			return "", fmt.Errorf("検証失敗: %d件目が一致しません", i)
-		}
+		logErrorf("設計図書き戻し: %v", err)
+		return "", err
 	}
 	backup, err = createSaveBackup(l.Folder, data, "設計図書き戻し")
 	if err != nil {
+		logErrorf("設計図書き戻し: バックアップ失敗 err=%v", err)
 		return "", err
 	}
-	if err := writeFileAtomic(savePath, out.Bytes()); err != nil {
+	if err := writeFileAtomic(savePath, out); err != nil {
+		logErrorf("設計図書き戻し: セーブ書込失敗 path=%s err=%v", savePath, err)
 		return backup, err
 	}
+	logInfof("設計図書き戻し完了: %d件 %q スロット割当=%v セーブ内は%d件 スロット番号=%v バックアップ=%s", len(files), names, assigned, len(sec.Records)+len(files), func() []int {
+		all := append(sectionIndexes(sec), assigned...)
+		sort.Ints(all)
+		return all
+	}(), filepath.Base(backup))
 	return backup, nil
 }
 
@@ -1008,7 +1175,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.30"
+const appVersion = "v1.0.31"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
@@ -1077,7 +1244,7 @@ select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;bor
 <div id="libpath"></div>
 <div id="status"></div>
 <div id="gameWarn" style="display:none;background:#5d1a1a;color:#ffd7d7;border:1px solid #c62828;border-radius:6px;padding:10px;margin:10px 0"></div>
-<div id="toolbar">検索: <input type="text" id="searchBox" placeholder="設計図・ジオラマ名／パーツ名で絞り込み" oninput="applySearch()"> <button id="viewToggle" onclick="toggleView()">表示: カード</button><button onclick="showBackups()">バックアップ管理</button><button onclick="checkUpdate()">Check Update</button><button onclick="showUpdateToken()">GitHubトークン設定</button> <span id="updateStatus" class="note"></span> <span id="searchStatus" class="note"></span></div>
+<div id="toolbar">検索: <input type="text" id="searchBox" placeholder="設計図・ジオラマ名／パーツ名で絞り込み" oninput="applySearch()"> <button id="viewToggle" onclick="toggleView()">表示: カード</button><button onclick="showBackups()">バックアップ管理</button><button onclick="openLogFolder()">ログフォルダを開く</button><button onclick="showLog()">最新ログを表示</button><button onclick="checkUpdate()">Check Update</button><button onclick="showUpdateToken()">GitHubトークン設定</button> <span id="updateStatus" class="note"></span> <span id="searchStatus" class="note"></span></div>
 <div class="note">各見出し下の「まとめて選択」を押すと、その見出しのカードだけ選択モードになります。選択モード中はカード全体をクリック／タップで選べます（もう一度押すと解除、選択中は青枠）。カード内のボタン（複製・削除など）は選択モード中は押せません。もう一度「まとめて選択」を押すと通常モードに戻り、ボタンが押せるようになります。「まとめて〜」の一括操作ボタンは、選択モードで1個以上選んだときだけ押せます。書き戻し時は元のセーブが自動バックアップされます。
 ゲーム起動中（またはセーブファイル使用中）は、セーブへ書き戻す・セーブ内の設計図／ジオラマを削除するボタンが自動で押せなくなります。ゲームを終了して「更新」を押すと使えるようになります。Steamクラウド競合時はローカル側を選んでください。</div>
 <h3 class="secHead" data-sec="current" onclick="toggleSection('current')"><span class="fold">▼</span> 現在の機体</h3>
@@ -1646,6 +1813,30 @@ function fmtSize(n){
   if(n>=1024)return Math.round(n/1024)+' KB';
   return n+' B';
 }
+
+async function openLogFolder(){
+  const r=await post('/api/open-log-folder',{});
+  if(r.error)alert('エラー: '+r.error+'\nログフォルダ: '+(r.logDir||''));
+}
+async function showLog(){
+  const r=await fetch('/api/log-info'); const d=await r.json();
+  let h='<h3>デバッグログ</h3>';
+  h+='<p><small>ログフォルダ: '+esc(d.logDir||'')+'<br>最新ログ: '+esc(d.latestLog||'（まだありません）')+'<br>不具合の報告時は「最新ログをダウンロード」で保存したファイルをそのまま送ってください。</small></p>';
+  h+='<div><button onclick="openLogFolder()">ログフォルダを開く</button>'
+    +'<button onclick="location.href=\'/api/log-download\'">最新ログをダウンロード</button>'
+    +'<button onclick="copyLog()">表示中のログをコピー</button>'
+    +'<button onclick="document.getElementById(\'modal\').style.display=\'none\'">閉じる</button></div>';
+  h+='<pre id="logTail" style="white-space:pre-wrap;word-break:break-all;background:#10141c;border:1px solid #37415c;border-radius:6px;padding:10px;max-height:55vh;overflow:auto;font-size:12px"></pre>';
+  const box=document.getElementById('modalBox'); box.className='box wide'; box.innerHTML=h;
+  document.getElementById('logTail').textContent=d.tail||'（ログがまだありません）';
+  document.getElementById('modal').style.display='block';
+  const pre=document.getElementById('logTail'); pre.scrollTop=pre.scrollHeight;
+}
+async function copyLog(){
+  const t=document.getElementById('logTail').textContent;
+  try{await navigator.clipboard.writeText(t);alert('コピーしました');}
+  catch(e){alert('コピーできませんでした。「最新ログをダウンロード」を使ってください。');}
+}
 async function showBackups(){
   const r=await fetch('/api/backups'); const d=await r.json();
   window._backups=d.backups||[];
@@ -1849,12 +2040,15 @@ func scanDioramas(path string) []Diorama {
 func saveEntries(path string) []Entry {
 	data, err := os.ReadFile(path)
 	if err != nil {
+		logErrorf("セーブ読込失敗 path=%s err=%v", path, err)
 		return []Entry{}
 	}
-	sec, err := locateSection(data)
+	sec, diag, err := locateSectionDiag(data)
 	if err != nil {
+		logErrorf("セーブパース失敗 path=%s %s err=%v", path, diag, err)
 		return []Entry{}
 	}
+	logInfof("セーブパース成功 path=%s サイズ=%d %s", path, len(data), diag)
 	out := make([]Entry, len(sec.Records))
 	parallelFor(len(sec.Records), func(idx int) {
 		rec := sec.Records[idx]
@@ -1923,6 +2117,7 @@ func serve(lib Library) error {
 	registerBackupHandlers(mux, lib)
 	registerUpdateHandlers(mux)
 	registerBulkHandlers(mux, lib)
+	registerLogHandlers(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		io.WriteString(w, strings.Replace(indexHTML, "__VERSION__", appVersion, 1))
@@ -2000,9 +2195,11 @@ func serve(lib Library) error {
 		partNames = loadPartNames()
 		entries, err := lib.entries(true)
 		if err != nil {
+			logErrorf("ライブラリ読込失敗 folder=%s err=%v", lib.Folder, err)
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
+		logInfof("一覧更新: ライブラリ設計図%d件 CSV読込%d件(%v)", len(entries), csvLoadedCount, csvLoadedFiles)
 		json.NewEncoder(w).Encode(map[string]any{
 			"entries": entries, "saveEntries": saveEntries(defaultSavePath()), "savePath": defaultSavePath(), "current": currentMachineEntry(defaultSavePath()),
 			"libraryPath": lib.Folder, "version": appVersion, "csvFolder": csvFolder,
@@ -2041,7 +2238,7 @@ func serve(lib Library) error {
 		}
 		saveWriteMu.Lock()
 		defer saveWriteMu.Unlock()
-		backup, err := lib.exportToSave(req.SavePath, req.Files)
+		backup, err := lib.exportToSave(target, req.Files)
 		if err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
@@ -2114,25 +2311,16 @@ func serve(lib Library) error {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
-		sec, err := locateSection(data)
-		if err != nil || req.Index < 0 || req.Index >= len(sec.Records) {
+		sec, diag, err := locateSectionDiag(data)
+		if err != nil {
+			logErrorf("セーブ内設計図削除: セクション検出失敗 %s err=%v", diag, err)
 			json.NewEncoder(w).Encode(map[string]any{"error": "設計図が見つかりませんでした"})
 			return
 		}
-		var out bytes.Buffer
-		out.Write(data[:sec.CountOff])
-		binary.Write(&out, binary.LittleEndian, int32(len(sec.Records)-1))
-		n := 0
-		for i, rec := range sec.Records {
-			if i == req.Index {
-				continue
-			}
-			out.Write(reindexRecord(data[rec.Start:rec.End], n))
-			n++
-		}
-		out.Write(data[sec.SectionEnd:])
-		if _, err := locateSection(out.Bytes()); err != nil {
-			json.NewEncoder(w).Encode(map[string]any{"error": "検証失敗: " + err.Error()})
+		out, removed, err := buildDeletedSave(data, sec, req.Index)
+		if err != nil {
+			logErrorf("セーブ内設計図削除: %v", err)
+			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
 		backup, err := createSaveBackup(lib.Folder, data, "設計図削除")
@@ -2140,10 +2328,12 @@ func serve(lib Library) error {
 			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップに失敗しました: " + err.Error()})
 			return
 		}
-		if err := writeFileAtomic(defaultSavePath(), out.Bytes()); err != nil {
+		if err := writeFileAtomic(defaultSavePath(), out); err != nil {
+			logErrorf("セーブ内設計図削除: 書込失敗 err=%v", err)
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
+		logInfof("セーブ内設計図削除完了: スロット%d「%s」 残り%d件 バックアップ=%s", removed.Index, removed.Name, len(sec.Records)-1, filepath.Base(backup))
 		json.NewEncoder(w).Encode(map[string]any{"backup": backup})
 	})
 	mux.HandleFunc("/api/delete-save-diorama", func(w http.ResponseWriter, r *http.Request) {
@@ -2243,23 +2433,40 @@ func serve(lib Library) error {
 			json.NewEncoder(w).Encode(map[string]any{"error": "ジオラマスロットが足りません（セーブ内10件、上限10件）。先にあと1件分削除してください"})
 			return
 		}
-		raw2 := append([]byte{}, raw...)
-		binary.LittleEndian.PutUint32(raw2[bi:], uint32(len(dios)))
-		last := dios[len(dios)-1]
-		backup, err := createSaveBackup(lib.Folder, data, "ジオラマ書き戻し")
-		if err != nil {
-			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップに失敗しました: " + err.Error()})
-			return
+		// ジオラマも欠番があり得るため、件数ではなく空き番号を割り当てる
+		usedDio := map[int]bool{}
+		for _, d := range dios {
+			usedDio[d.Index] = true
 		}
+		freeDio := 0
+		for usedDio[freeDio] {
+			freeDio++
+		}
+		raw2 := append([]byte{}, raw...)
+		binary.LittleEndian.PutUint32(raw2[bi:], uint32(freeDio))
+		last := dios[len(dios)-1]
 		data2 := append([]byte{}, data...)
 		cntOff := dios[0].start - 4
 		binary.LittleEndian.PutUint32(data2[cntOff:], uint32(len(dios)+1))
 		ins := last.end
 		out := append(append(append([]byte{}, data2[:ins]...), raw2...), data2[ins:]...)
+		// 書込前に再パース検証（設計図セクション＋ジオラマ件数）
+		if _, diag, err := locateSectionDiag(out); err != nil {
+			logErrorf("ジオラマ書き戻し: 検証失敗 %s err=%v", diag, err)
+			json.NewEncoder(w).Encode(map[string]any{"error": "検証失敗: " + err.Error()})
+			return
+		}
+		backup, err := createSaveBackup(lib.Folder, data, "ジオラマ書き戻し")
+		if err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップに失敗しました: " + err.Error()})
+			return
+		}
 		if err := writeFileAtomic(defaultSavePath(), out); err != nil {
+			logErrorf("ジオラマ書き戻し: 書込失敗 err=%v", err)
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
+		logInfof("ジオラマ書き戻し完了: file=%s スロット割当=%d セーブ内%d件 バックアップ=%s", filepath.Base(req.File), freeDio, len(dios)+1, filepath.Base(backup))
 		json.NewEncoder(w).Encode(map[string]any{"backup": backup})
 	})
 	mux.HandleFunc("/api/duplicate", func(w http.ResponseWriter, r *http.Request) {
@@ -2341,9 +2548,12 @@ func serve(lib Library) error {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
-		if _, err := locateSection(data); err != nil {
+		if sec, diag, err := locateSectionDiag(data); err != nil {
+			logErrorf("セーブ選択(アップロード): セクション検出失敗 name=%s サイズ=%d %s err=%v", name, len(data), diag, err)
 			json.NewEncoder(w).Encode(map[string]any{"error": "設計図セクションが見つかりません: " + err.Error()})
 			return
+		} else {
+			logInfof("セーブ選択(アップロード): name=%s サイズ=%d 設計図%d件 スロット番号=%v", name, len(data), len(sec.Records), sectionIndexes(sec))
 		}
 		dir := filepath.Join(os.TempDir(), "gb4lib")
 		os.MkdirAll(dir, 0o755)
@@ -2356,13 +2566,17 @@ func serve(lib Library) error {
 	})
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
+		logErrorf("サーバー起動失敗 err=%v", err)
 		return err
 	}
 	url := "http://" + ln.Addr().String() + "/"
 	fmt.Println("ガンブレ4 設計図ライブラリ:", url)
 	fmt.Println("このウィンドウを閉じると終了します。")
+	logInfof("UIサーバー開始 url=%s ライブラリ=%s セーブ=%s ログ=%s", url, lib.Folder, defaultSavePath(), currentLogPath())
 	openBrowser(url)
-	return http.Serve(ln, mux)
+	err = http.Serve(ln, mux)
+	logInfof("UIサーバー終了 err=%v", err)
+	return err
 }
 
 func openBrowser(url string) {
@@ -2377,6 +2591,9 @@ func openBrowser(url string) {
 }
 
 func main() {
+	initLog()
+	logInfof("起動 バージョン=%s OS=%s/%s 引数=%v", appVersion, runtime.GOOS, runtime.GOARCH, os.Args[1:])
+	defer logInfof("終了 バージョン=%s", appVersion)
 	cleanupOldExe()
 	exe, _ := os.Executable()
 	lib := Library{Folder: filepath.Join(filepath.Dir(exe), "library")}
@@ -2410,11 +2627,13 @@ func main() {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
-			sec, err := locateSection(data)
+			sec, diag, err := locateSectionDiag(data)
 			if err != nil {
+				logErrorf("list-save: セクション検出失敗 path=%s %s err=%v", os.Args[2], diag, err)
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
+			logInfof("list-save: path=%s %s", os.Args[2], diag)
 			fmt.Printf("設計図 %d件\n", len(sec.Records))
 			for _, r := range sec.Records {
 				fmt.Printf("  [%2d] %s  %s\n", r.Index, r.Name, ticksToStr(r.Ticks))
