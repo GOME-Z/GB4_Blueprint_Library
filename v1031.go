@@ -142,7 +142,7 @@ func pruneOldLogsLocked() {
 }
 
 func writeLog(level, msg string) {
-	msg = logSecretRe.ReplaceAllString(msg, "[マスク済み]")
+	msg = logSecretRe.ReplaceAllString(msg, tr("[マスク済み]"))
 	line := fmt.Sprintf("%s [%s] %s\n", time.Now().Format("2006-01-02 15:04:05.000"), level, msg)
 	logMu.Lock()
 	defer logMu.Unlock()
@@ -254,7 +254,7 @@ func registerLogHandlers(mux *http.ServeMux) {
 		}
 		if err := cmd.Start(); err != nil {
 			logErrorf("ログフォルダを開けませんでした dir=%s err=%v", dir, err)
-			json.NewEncoder(w).Encode(map[string]any{"error": "フォルダを開けませんでした: " + err.Error(), "logDir": dir})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("フォルダを開けませんでした: ") + err.Error(), "logDir": dir})
 			return
 		}
 		logInfof("ログフォルダを開きました dir=%s", dir)
@@ -263,7 +263,7 @@ func registerLogHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/api/log-download", func(w http.ResponseWriter, r *http.Request) {
 		latest := latestLogFile()
 		if latest == "" {
-			http.Error(w, "ログファイルがありません", http.StatusNotFound)
+			http.Error(w, tr("ログファイルがありません"), http.StatusNotFound)
 			return
 		}
 		data, err := os.ReadFile(latest)
