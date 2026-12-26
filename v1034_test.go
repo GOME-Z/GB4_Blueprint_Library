@@ -30,7 +30,7 @@ func TestApplyStaticI18nCalledAtInit(t *testing.T) {
 	if !strings.Contains(indexHTML, "sel.value=LANG") {
 		t.Fatal("言語セレクタへ現在言語を設定する処理がない")
 	}
-	if appVersion != "v1.0.34" {
+	if appVersion != "v1.0.35" {
 		t.Fatalf("appVersion = %q", appVersion)
 	}
 }
@@ -59,7 +59,7 @@ func TestStaticUIStringsInDict(t *testing.T) {
 	}
 	skip := map[string]bool{
 		"言語 / Language:": true, "日本語": true, "English": true,
-		"繁體中文": true, "Check Update": true, "▼": true,
+		"繁體中文": true, "简体中文": true, "Check Update": true, "▼": true,
 		"__VERSION__": true,
 	}
 	textRe := regexp.MustCompile(`>([^<]+)<`)
