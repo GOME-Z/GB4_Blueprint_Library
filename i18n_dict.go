@@ -1,6 +1,6 @@
 package main
 
-// 翻訳辞書（日本語原文 -> {English, 繁體中文}）。v1.0.33。
+// 翻訳辞書（日本語原文 -> {English, 繁體中文}）。v1.0.34。
 // UI・詳細ラベル・エラーの全文字列。辞書にないものは日本語のまま。
 var i18nDict = map[string][2]string{
 	"\n「セーブから取り込む」で設計図を取り込めます。": {"\nUse \"Import from save\" to import blueprints.", "\n可使用「從存檔匯入」匯入設計圖。"},
@@ -261,7 +261,7 @@ var i18nDict = map[string][2]string{
 	"バックパックVISIBILITY":                      {"Backpack VISIBILITY", "背包VISIBILITY"},
 	"バックパックVISIBILITY: OFF":                 {"Backpack VISIBILITY: OFF", "背包VISIBILITY: OFF"},
 	"バックパック（BACKPACK）":                      {"Backpack (BACKPACK)", "背包（BACKPACK）"},
-	"バージョン __VERSION__":                     {"Version __VERSION__", "版本 __VERSION__"},
+	"バージョン":                                 {"Version", "版本"},
 	"ビルダーズパーツ":                              {"Builder's Parts", "建造者零件"},
 	"ファイティングナックル（右）":                        {"Fighting Knuckle (Right)", "格鬥指虎（右）"},
 	"ファイティングナックル（左）":                        {"Fighting Knuckle (Left)", "格鬥指虎（左）"},
