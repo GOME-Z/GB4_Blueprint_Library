@@ -670,7 +670,8 @@ func thumbnailPNG(rawRecord []byte) []byte {
 }
 
 // パーツ名は part_names.csv 参照のみ（v1.0.32で内蔵名を廃止）。
-// CSV新形式は3列「言語略称,ID,名前」（ja/en/zh-Hant）。
+// CSV新形式は3列「言語略称,ID,名前」（ja/en/zh-Hant/zh-Hans）。
+// 未知の言語コードの行は読み飛ばして集計する（v1.0.35）。
 // 旧2列「ID,名前」は ja として扱う。
 
 var partNames = loadPartNames()
@@ -680,14 +681,41 @@ var csvLoadedFiles []string
 var csvLoadedCount int
 var csvLoadedCounts = map[string]int{}
 
-// loadPartNames は言語別（ja/en/zh-Hant）のID→名前マップを返す。
+// 未知の言語コードで読み飛ばした行（件数と言語コード内訳。名前は記録しない）
+var csvSkippedCount int
+var csvSkippedByCode = map[string]int{}
+
+// 同一言語・同一IDで名前が異なる重複を後勝ちで上書きした件数
+var csvOverwriteDiffCount int
+
+// csvBreakdownString は言語コード別件数を "zh:2 fr:1" 形式にする（ログ用）。
+func csvBreakdownString(m map[string]int) string {
+	if len(m) == 0 {
+		return "-"
+	}
+	codes := make([]string, 0, len(m))
+	for c := range m {
+		codes = append(codes, c)
+	}
+	sort.Strings(codes)
+	parts := make([]string, 0, len(codes))
+	for _, c := range codes {
+		parts = append(parts, fmt.Sprintf("%s:%d", c, m[c]))
+	}
+	return strings.Join(parts, " ")
+}
+
+// loadPartNames は言語別（ja/en/zh-Hant/zh-Hans）のID→名前マップを返す。
 // part_names.json は v1.0.32 で読み込みを廃止した（日本語内蔵名の
 // 復活防止。ファイル自体は削除しない）。
 func loadPartNames() map[string]map[string]string {
 	csvLoadedFiles = nil
 	csvLoadedCount = 0
-	csvLoadedCounts = map[string]int{langJA: 0, langEN: 0, langZHHant: 0}
-	m := map[string]map[string]string{langJA: {}, langEN: {}, langZHHant: {}}
+	csvLoadedCounts = map[string]int{langJA: 0, langEN: 0, langZHHant: 0, langZHHans: 0}
+	csvSkippedCount = 0
+	csvSkippedByCode = map[string]int{}
+	csvOverwriteDiffCount = 0
+	m := map[string]map[string]string{langJA: {}, langEN: {}, langZHHant: {}, langZHHans: {}}
 	if exe, err := os.Executable(); err == nil {
 		// 外部CSV（ID,名前）も参照する。exe横とライブラリフォルダの両方を見る
 		csvPaths := []string{filepath.Join(filepath.Dir(exe), "part_names.csv")}
@@ -718,6 +746,9 @@ func loadPartNames() map[string]map[string]string {
 			r.TrimLeadingSpace = true
 			rows, _ := r.ReadAll()
 			f.Close()
+			fileCounts := map[string]int{langJA: 0, langEN: 0, langZHHant: 0, langZHHans: 0}
+			fileSkipped := map[string]int{}
+			fileSkippedCount, fileOverwriteDiff := 0, 0
 			for _, row := range rows {
 				if len(row) < 2 {
 					continue
@@ -725,12 +756,35 @@ func loadPartNames() map[string]map[string]string {
 				lang, id, name := langJA, "", ""
 				if len(row) >= 3 {
 					// 新形式: 言語略称,ID,名前
-					lang = normalizeLang(strings.TrimSpace(strings.TrimPrefix(row[0], "\ufeff")))
+					code := strings.TrimSpace(strings.TrimPrefix(row[0], "\ufeff"))
 					id = strings.TrimSpace(row[1])
 					name = strings.TrimSpace(strings.Join(row[2:], ","))
 					if strings.EqualFold(id, "id") || strings.EqualFold(id, "code") {
+						continue // ヘッダー行
+					}
+					parsed, ok := parseCSVLang(code)
+					if !ok {
+						// 未知の言語コードは読み飛ばす（日本語へ混入させない）。
+						// 集計にはコードだけを残し、名前は記録しない。
+						if code == "" {
+							code = "(empty)"
+						}
+						if len(code) > 32 {
+							code = code[:32]
+						}
+						code = strings.Map(func(r rune) rune {
+							if r < 0x20 || r == 0x7f {
+								return -1
+							}
+							return r
+						}, code)
+						fileSkipped[code]++
+						fileSkippedCount++
+						csvSkippedByCode[code]++
+						csvSkippedCount++
 						continue
 					}
+					lang = parsed
 				} else {
 					// 旧形式: ID,名前（jaとして扱う）
 					id = strings.TrimSpace(strings.TrimPrefix(row[0], "\ufeff"))
@@ -742,10 +796,21 @@ func loadPartNames() map[string]map[string]string {
 				if id == "" || name == "" {
 					continue
 				}
+				if prev, exists := m[lang][id]; exists && prev != name {
+					// 同一言語・同一IDで名前が異なる重複は後勝ちだが、
+					// 黙って上書きせず件数を数える（名前自体は記録しない）。
+					fileOverwriteDiff++
+					csvOverwriteDiffCount++
+				}
 				m[lang][id] = name
 				csvLoadedCount++
 				csvLoadedCounts[lang]++
+				fileCounts[lang]++
 			}
+			// ファイル別・言語別の件数をログに出す（CSVの名前は出さない）。
+			logInfof("CSV読込: %s ja=%d en=%d zh-Hant=%d zh-Hans=%d 読み飛ばし=%d(%s) 名前が異なる重複上書き=%d",
+				cp, fileCounts[langJA], fileCounts[langEN], fileCounts[langZHHant], fileCounts[langZHHans],
+				fileSkippedCount, csvBreakdownString(fileSkipped), fileOverwriteDiff)
 		}
 	}
 	return m
@@ -1160,7 +1225,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.34"
+const appVersion = "v1.0.35"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
@@ -1214,7 +1279,7 @@ body.listView .card img{width:150px;height:35px}
 select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;border-radius:4px}
 .modal .box.wide{max-width:880px}
 </style></head><body>
-<div id="version"><span id="versionLabel">バージョン</span> __VERSION__<br><label>言語 / Language: <select id="langSelect" onchange="setLanguage(this.value)"><option value="ja">日本語</option><option value="en">English</option><option value="zh-Hant">繁體中文</option></select></label><br><label><input type="checkbox" id="detailToggle" onchange="toggleDetail()"> もっと詳しく表示する</label></div>
+<div id="version"><span id="versionLabel">バージョン</span> __VERSION__<br><label>言語 / Language: <select id="langSelect" onchange="setLanguage(this.value)"><option value="ja">日本語</option><option value="en">English</option><option value="zh-Hant">繁體中文</option><option value="zh-Hans">简体中文</option></select></label><br><label><input type="checkbox" id="detailToggle" onchange="toggleDetail()"> もっと詳しく表示する</label></div>
 <h1>ガンブレ4 設計図ライブラリ</h1>
 <div>セーブ: <input type="text" id="savePath">
 <button onclick="document.getElementById('saveFile').click()">参照…</button>
@@ -1416,7 +1481,8 @@ async function refresh(){
   document.getElementById('libpath').textContent=t('ライブラリ保存場所: ')+d.libraryPath;
   document.getElementById('csvFolder').value=d.csvFolder||'';
   document.getElementById('csvstatus').textContent=(d.csvFiles&&d.csvFiles.length)
-    ?(t('CSV読込中: ')+d.csvCount+t('件（')+'ja:'+((d.csvCounts||{}).ja||0)+' en:'+((d.csvCounts||{}).en||0)+' zh-Hant:'+((d.csvCounts||{})['zh-Hant']||0)+' / '+d.csvFiles.join(' / ')+'）')
+    ?(t('CSV読込中: ')+d.csvCount+t('件（')+'ja:'+((d.csvCounts||{}).ja||0)+' en:'+((d.csvCounts||{}).en||0)+' zh-Hant:'+((d.csvCounts||{})['zh-Hant']||0)+' zh-Hans:'+((d.csvCounts||{})['zh-Hans']||0)+' / '+d.csvFiles.join(' / ')+'）'
+      +((d.csvSkipped>0)?(' / '+t('未知の言語コードの読み飛ばし: ')+d.csvSkipped+t('件（')+Object.keys(d.csvSkippedByCode||{}).sort().map(k=>k+':'+d.csvSkippedByCode[k]).join(' ')+'）'):''))
     :t('CSV未読込: part_names.csv が見つかりません（IDのまま表示されます）');
   saveList=d.saveEntries||[];
   // 陳腐化した一括選択を描画前に剪定する。Set自体は差し替えず
@@ -1596,14 +1662,13 @@ function bpTabOf(label){
 function showDetail(e,isLib){
   const detail=document.getElementById('detailToggle').checked;
   const backpackOff=(e.flags||'').includes('VISIBILITY: OFF');
-  // ビルダーズパーツごとのタブ名（装着順にBP1, BP2, ...。
-  // 同一IDのBPが複数あっても出現ごとにタブを作る）
+  // ビルダーズパーツごとのタブ名は BP1〜BP8 のみ（v1.0.35。
+  // パーツ名はタブ内表示のみ。同一IDのBPが複数あっても出現ごとに
+  // タブを作る。サーバー側のbpPaint/editFields/decalのタブ名も同じ）
   bpTabMap={};
   const bpTabs=[];
   (e.parts||[]).filter(p=>p.includes('BpHG_')).forEach(p=>{
-    let name=p.replace(/（装着位置:[^）]*）.*$/,'').replace(/（BpHG_[A-Za-z0-9_]+）$/,'');
-    const tab='BP'+(bpTabs.length+1)+' '+name;
-    bpTabs.push(tab);
+    bpTabs.push('BP'+(bpTabs.length+1));
   });
   const tabOrder=[t('頭'),t('胴体'),t('右腕'),t('左腕'),t('脚'),t('バックパック'),t('射撃武器'),t('近接武器'),t('盾'),...bpTabs,t('ビルダーズパーツ'),t('その他')];
   const tabs={}; tabOrder.forEach(t=>tabs[t]='');
@@ -2192,11 +2257,12 @@ func serve(lib Library) error {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
-		logInfof("一覧更新: ライブラリ設計図%d件 CSV読込%d件(%v)", len(entries), csvLoadedCount, csvLoadedFiles)
+		logInfof("一覧更新: ライブラリ設計図%d件 CSV読込%d件(%v) 読み飛ばし=%d(%s) 名前が異なる重複上書き=%d", len(entries), csvLoadedCount, csvLoadedFiles, csvSkippedCount, csvBreakdownString(csvSkippedByCode), csvOverwriteDiffCount)
 		json.NewEncoder(w).Encode(map[string]any{
 			"entries": entries, "saveEntries": saveEntries(defaultSavePath()), "savePath": defaultSavePath(), "current": currentMachineEntry(defaultSavePath()),
 			"libraryPath": lib.Folder, "version": appVersion, "csvFolder": csvFolder,
 			"csvFiles": csvLoadedFiles, "csvCount": csvLoadedCount, "csvCounts": csvLoadedCounts,
+			"csvSkipped": csvSkippedCount, "csvSkippedByCode": csvSkippedByCode, "csvOverwriteDiffs": csvOverwriteDiffCount,
 			"language":         getLang(),
 			"dioramas":         scanDioramas(defaultSavePath()),
 			"libDioramas":      libDioramas(lib.Folder),
