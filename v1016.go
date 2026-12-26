@@ -254,7 +254,8 @@ func partLabelIn(blocks []partBlock, bps []bpBlock, off int) (string, string) {
 	}
 	for _, bp := range bps {
 		if off >= bp.start && off < bp.start+2200 {
-			label, tab = bp.tab, bp.tab
+			// ラベルはタブ内表示用に「BP1 パーツ名」、タブ名は BP1 のみ
+			label, tab = bp.tab+" "+bp.name, bp.tab
 		}
 	}
 	return label, tab
