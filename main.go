@@ -1160,7 +1160,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.32"
+const appVersion = "v1.0.33"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
@@ -1229,7 +1229,7 @@ select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;bor
 <div id="libpath"></div>
 <div id="status"></div>
 <div id="gameWarn" style="display:none;background:#5d1a1a;color:#ffd7d7;border:1px solid #c62828;border-radius:6px;padding:10px;margin:10px 0"></div>
-<div id="toolbar">検索: <input type="text" id="searchBox" placeholder="設計図・ジオラマ名／パーツ名で絞り込み" oninput="applySearch()"> <button id="viewToggle" onclick="toggleView()">表示: カード</button><button onclick="showBackups()">バックアップ管理</button><button onclick="openLogFolder()">ログフォルダを開く</button><button onclick="showLog()">最新ログを表示</button><button onclick="checkUpdate()">Check Update</button><button onclick="showUpdateToken()">GitHubトークン設定</button> <span id="updateStatus" class="note"></span> <span id="searchStatus" class="note"></span></div>
+<div id="toolbar">検索: <input type="text" id="searchBox" placeholder="設計図・ジオラマ名／パーツ名で絞り込み" oninput="applySearch()"> <button id="viewToggle" onclick="toggleView()">表示: カード</button><button onclick="showBackups()">バックアップ管理</button><button onclick="openLogFolder()">ログフォルダを開く</button><button onclick="showLog()">最新ログを表示</button><button onclick="checkUpdate()">Check Update</button> <span id="updateStatus" class="note"></span> <span id="searchStatus" class="note"></span></div>
 <div class="note">各見出し下の「まとめて選択」を押すと、その見出しのカードだけ選択モードになります。選択モード中はカード全体をクリック／タップで選べます（もう一度押すと解除、選択中は青枠）。カード内のボタン（複製・削除など）は選択モード中は押せません。もう一度「まとめて選択」を押すと通常モードに戻り、ボタンが押せるようになります。「まとめて〜」の一括操作ボタンは、選択モードで1個以上選んだときだけ押せます。書き戻し時は元のセーブが自動バックアップされます。
 ゲーム起動中（またはセーブファイル使用中）は、セーブへ書き戻す・セーブ内の設計図／ジオラマを削除するボタンが自動で押せなくなります。ゲームを終了して「更新」を押すと使えるようになります。Steamクラウド競合時はローカル側を選んでください。</div>
 <h3 class="secHead" data-sec="current" onclick="toggleSection('current')"><span class="fold">▼</span> 現在の機体</h3>
@@ -1906,7 +1906,7 @@ async function checkUpdate(){
   const st=document.getElementById('updateStatus'); st.textContent=t('更新を確認中…');
   try{
     const r=await (await fetch('/api/check-update')).json();
-    if(r.error){ st.textContent=r.error; if(!r.hasToken) showUpdateToken(); return; }
+    if(r.error){ st.textContent=r.error; return; }
     if(r.updateAvailable){
       pendingUpdate=r;
       st.innerHTML=t('新しいバージョン ')+esc(r.latest)+t(' があります（現在 ')+esc(r.current)+t('） <button onclick="downloadUpdate()">上書き更新</button>');
@@ -1924,17 +1924,6 @@ async function downloadUpdate(){
 async function restartUpdate(){
   const st=document.getElementById('updateStatus'); st.textContent=t('再起動中…新しい画面が開きます');
   try{ await fetch('/api/restart-update',{method:'POST'}); }catch(e){}
-}
-function showUpdateToken(){
-  const box=document.getElementById('modalBox'); box.className='box';
-  box.innerHTML=t('<h3>GitHubトークン設定</h3><p class="note">プライベートリポジトリの更新確認に使います。トークンはこのPCのconfig.jsonに保存され、送信先はGitHub APIのみです。空欄で保存すると削除します。</p><input type="password" id="ghToken" style="width:100%;padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;border-radius:4px" placeholder="github_pat_..."><div style="margin-top:10px"><button onclick="saveUpdateToken()">保存</button><button onclick="document.getElementById(\'modal\').style.display=\'none\'">閉じる</button></div>');
-  document.getElementById('modal').style.display='block';
-}
-async function saveUpdateToken(){
-  const tokenVal=document.getElementById('ghToken').value;
-  const r=await (await fetch('/api/update-token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tokenVal})})).json();
-  document.getElementById('modal').style.display='none';
-  document.getElementById('updateStatus').textContent=r.hasToken?t('トークンを保存しました。「Check Update」で確認できます'):t('トークンを削除しました');
 }
 </script></body></html>`
 
