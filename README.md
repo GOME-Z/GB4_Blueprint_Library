@@ -57,7 +57,8 @@ each time you save a new blueprint in the game.
 ## Language selection
 
 - Use the language selector at the top right to switch between
-  日本語 (ja) / English (en) / 繁體中文 (zh-Hant).
+  日本語 (ja) / English (en) / 繁體中文 (zh-Hant) /
+  简体中文 (zh-Hans).
   **The default is Japanese.** Your choice is saved in `config.json`
   and kept for the next launch. Switching reloads the page and changes
   the UI, detail labels, and part-name display together.
@@ -73,12 +74,20 @@ each time you save a new blueprint in the game.
   (it is not copied). After editing the original CSV, press "Refresh"
   to reload it.
 - The top of the page shows how many CSV rows were loaded
-  (with a per-language ja/en/zh-Hant breakdown) and the path.
+  (with a per-language ja/en/zh-Hant/zh-Hans breakdown) and the path.
+  Rows whose language code is not one of the four below are skipped,
+  and the number skipped (with a breakdown by code) is shown there
+  and recorded in the debug log.
   If it says the CSV is not loaded, no CSV was found and raw IDs
   are shown.
 - The CSV format is three columns, `language,ID,name` (UTF-8).
   Use one of `ja` (Japanese) / `en` (English) / `zh-Hant`
-  (Traditional Chinese) as the language code.
+  (Traditional Chinese) / `zh-Hans` (Simplified Chinese) as the
+  language code. `zh-TW` / `zh-HK` are accepted as aliases of
+  `zh-Hant`, and `zh-CN` / `zh-SG` as aliases of `zh-Hans`.
+  **Rows with any other language code (for example a bare `zh`)
+  are skipped** — they are not treated as Japanese. The number of
+  skipped rows is shown at the top of the page and in the log.
   Examples: `ja,HG_8001,HG ガンダム・エアリアル（頭）` /
   `en,HG_8001,HG Gundam Aerial (Head)` /
   `zh-Hant,Head_1_C,頭部1中央`.
@@ -475,4 +484,23 @@ included).
   language.
 - The "operation" column in Backup management is now shown in the
   selected language as well.
+- `part_names.csv` remains unbundled, as before.
+
+### v1.0.35 Simplified Chinese, CSV language-code fix, BP tab labels
+
+- Added 简体中文 (zh-Hans) as a fourth UI language (the default is
+  still Japanese; your choice is saved in `config.json`).
+- Fixed part names showing in the wrong language: CSV rows whose
+  language code was not recognised used to be treated as Japanese
+  and could overwrite the `ja` rows. The CSV language code must now
+  be one of `ja` / `en` / `zh-Hant` / `zh-Hans` (aliases `zh-TW` /
+  `zh-HK` → `zh-Hant`, `zh-CN` / `zh-SG` → `zh-Hans`); rows with
+  any other code are skipped, and the skipped count with a
+  breakdown by code is shown at the top of the page and recorded
+  in the debug log (CSV names themselves are never logged).
+  Per-file, per-language loaded counts are also logged, including
+  how many duplicate rows with a different name overwrote an
+  earlier row when several CSV files are read.
+- In the detail view, Builder's Part tabs are now labelled only
+  `BP1`–`BP8`; the part name is shown inside the tab only.
 - `part_names.csv` remains unbundled, as before.
