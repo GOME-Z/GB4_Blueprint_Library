@@ -66,10 +66,10 @@ func saveFileLocked(path string) bool {
 // ブロックすべきなら理由（日本語）を返す。空文字なら実行可能。
 func saveWriteBlockReason(savePath string) string {
 	if gameRunning() {
-		return "ゲームが起動中のため、セーブデータを変更する操作はできません。ゲームを終了してから「更新」を押してください。"
+		return tr("ゲームが起動中のため、セーブデータを変更する操作はできません。ゲームを終了してから「更新」を押してください。")
 	}
 	if saveFileLocked(savePath) {
-		return "セーブファイルが使用中のため、セーブデータを変更する操作はできません。ゲームや他のソフトを終了してから「更新」を押してください。"
+		return tr("セーブファイルが使用中のため、セーブデータを変更する操作はできません。ゲームや他のソフトを終了してから「更新」を押してください。")
 	}
 	return ""
 }
