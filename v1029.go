@@ -48,7 +48,7 @@ func cachedDetail(raw []byte, withEdit bool) entryDetail {
 	if withEdit {
 		key += "|edit"
 	}
-	sig := csvSignature()
+	sig := csvSignature() + "|lang=" + getLang() // 言語切替で詳細ラベルが変わるため
 	detailCacheMu.Lock()
 	if sig != detailCacheCSV {
 		detailCache = map[string]entryDetail{}
@@ -117,7 +117,7 @@ func registerBulkHandlers(mux *http.ServeMux, lib Library) {
 			Files []string
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			json.NewEncoder(w).Encode(map[string]any{"error": "リクエストが読めませんでした"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("リクエストが読めませんでした")})
 			return
 		}
 		deleted := 0
@@ -126,7 +126,7 @@ func registerBulkHandlers(mux *http.ServeMux, lib Library) {
 			base := filepath.Base(f)
 			if filepath.Ext(base) != ".gb4bp" && filepath.Ext(base) != ".gb4dio" {
 				if firstErr == "" {
-					firstErr = "削除できないファイルです: " + base
+					firstErr = tr("削除できないファイルです: ") + base
 				}
 				continue
 			}
