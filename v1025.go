@@ -81,10 +81,10 @@ func fetchLatestRelease() (*ghRelease, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404 {
-		return nil, fmt.Errorf("GitHubにアクセスできませんでした（%d）。プライベートリポジトリのため、トークン設定を確認してください", resp.StatusCode)
+		return nil, fmt.Errorf(tr("GitHubにアクセスできませんでした（%d）。プライベートリポジトリのため、トークン設定を確認してください"), resp.StatusCode)
 	}
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("GitHub APIエラー: %d", resp.StatusCode)
+		return nil, fmt.Errorf(tr("GitHub APIエラー: %d"), resp.StatusCode)
 	}
 	var rel ghRelease
 	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
@@ -110,7 +110,7 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/api/check-update", func(w http.ResponseWriter, r *http.Request) {
 		if githubToken() == "" {
-			json.NewEncoder(w).Encode(map[string]any{"error": "トークンが未設定です。プライベートリポジトリのため、GitHubトークンを設定してください", "hasToken": false})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("トークンが未設定です。プライベートリポジトリのため、GitHubトークンを設定してください"), "hasToken": false})
 			return
 		}
 		rel, err := fetchLatestRelease()
@@ -157,7 +157,7 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 		}
 		json.NewDecoder(r.Body).Decode(&req)
 		if req.AssetID == 0 || req.AssetName == "" || filepath.Base(req.AssetName) != req.AssetName {
-			json.NewEncoder(w).Encode(map[string]any{"error": "ダウンロード対象が不正です"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("ダウンロード対象が不正です")})
 			return
 		}
 		logInfof("更新ダウンロード開始 asset=%s id=%d", req.AssetName, req.AssetID)
@@ -169,7 +169,7 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != 200 {
-			json.NewEncoder(w).Encode(map[string]any{"error": fmt.Sprintf("ダウンロードに失敗しました: %d", resp.StatusCode)})
+			json.NewEncoder(w).Encode(map[string]any{"error": fmt.Sprintf(tr("ダウンロードに失敗しました: %d"), resp.StatusCode)})
 			return
 		}
 		dir := "."
