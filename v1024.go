@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -30,14 +31,32 @@ import (
 type appConfig struct {
 	CSVFolder           string `json:"csvFolder"`
 	BackupRetentionDays *int   `json:"backupRetentionDays,omitempty"`
-	GitHubToken         string `json:"githubToken,omitempty"`
 	Language            string `json:"language,omitempty"`
 }
 
+// configLoadMu は設定読込と旧設定の移行（下記）を直列化する。
+var configLoadMu sync.Mutex
+
 func loadAppConfig() appConfig {
+	configLoadMu.Lock()
+	defer configLoadMu.Unlock()
 	var c appConfig
-	if data, err := os.ReadFile(configPath()); err == nil {
-		json.Unmarshal(data, &c)
+	data, err := os.ReadFile(configPath())
+	if err != nil {
+		return c
+	}
+	json.Unmarshal(data, &c)
+	// v1.0.33 移行: 旧バージョンが保存した認証情報の項目が残っていれば、
+	// 読み込み時にファイルから削除する（他の項目はそのまま保持する）。
+	// 値自体はログにも画面にも出さない。
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(data, &raw) == nil {
+		if _, ok := raw["githubToken"]; ok {
+			delete(raw, "githubToken")
+			if out, err := json.MarshalIndent(raw, "", "  "); err == nil {
+				os.WriteFile(configPath(), append(out, '\n'), 0o644)
+			}
+		}
 	}
 	return c
 }
