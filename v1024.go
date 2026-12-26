@@ -31,6 +31,7 @@ type appConfig struct {
 	CSVFolder           string `json:"csvFolder"`
 	BackupRetentionDays *int   `json:"backupRetentionDays,omitempty"`
 	GitHubToken         string `json:"githubToken,omitempty"`
+	Language            string `json:"language,omitempty"`
 }
 
 func loadAppConfig() appConfig {
@@ -178,7 +179,7 @@ func listBackups(libFolder, savePath string) []backupItem {
 				out = append(out, backupItem{
 					ID: "legacy:" + filepath.Base(f), Name: filepath.Base(f),
 					Date: info.ModTime().Format("2006/01/02 15:04:05"),
-					Size: info.Size(), Op: "旧形式（セーブと同じフォルダ）",
+					Size: info.Size(), Op: tr("旧形式（セーブと同じフォルダ）"),
 					Legacy: true, Path: f, mtime: info.ModTime(),
 				})
 			}
@@ -229,7 +230,7 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 		switch req.Days {
 		case 0, 1, 7, 14, 28:
 		default:
-			json.NewEncoder(w).Encode(map[string]any{"error": "保持期間は 1日／7日／14日／28日／削除しない から選んでください"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("保持期間は 1日／7日／14日／28日／削除しない から選んでください")})
 			return
 		}
 		c := loadAppConfig()
@@ -247,7 +248,7 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 		json.NewDecoder(r.Body).Decode(&req)
 		path, ok := resolveBackupID(lib.Folder, defaultSavePath(), req.ID)
 		if !ok {
-			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップが見つかりませんでした"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("バックアップが見つかりませんでした")})
 			return
 		}
 		if err := os.Remove(path); err != nil {
@@ -269,7 +270,7 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 		json.NewDecoder(r.Body).Decode(&req)
 		path, ok := resolveBackupID(lib.Folder, savePath, req.ID)
 		if !ok {
-			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップが見つかりませんでした"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("バックアップが見つかりませんでした")})
 			return
 		}
 		data, err := os.ReadFile(path)
@@ -279,7 +280,7 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 		}
 		if _, diag, err := locateSectionDiag(data); err != nil {
 			logErrorf("バックアップ復元: 復元元が読めません file=%s %s err=%v", filepath.Base(path), diag, err)
-			json.NewEncoder(w).Encode(map[string]any{"error": "このファイルはセーブデータとして読み取れません: " + err.Error()})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("このファイルはセーブデータとして読み取れません: ") + err.Error()})
 			return
 		}
 		logInfof("バックアップ復元開始 file=%s", filepath.Base(path))
@@ -291,7 +292,7 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 		}
 		backup, err := createSaveBackup(lib.Folder, cur, "復元前")
 		if err != nil {
-			json.NewEncoder(w).Encode(map[string]any{"error": "復元前バックアップに失敗しました: " + err.Error()})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("復元前バックアップに失敗しました: ") + err.Error()})
 			return
 		}
 		if err := writeFileAtomic(savePath, data); err != nil {
@@ -301,7 +302,7 @@ func registerBackupHandlers(mux *http.ServeMux, lib Library) {
 		// 書き戻したセーブが再パースできるか確認
 		if written, err := os.ReadFile(savePath); err == nil {
 			if _, err := locateSection(written); err != nil {
-				json.NewEncoder(w).Encode(map[string]any{"error": "復元後の検証に失敗しました: " + err.Error(), "backup": backup})
+				json.NewEncoder(w).Encode(map[string]any{"error": tr("復元後の検証に失敗しました: ") + err.Error(), "backup": backup})
 				return
 			}
 		}
