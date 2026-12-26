@@ -96,27 +96,27 @@ func flagsDisplay(raw []byte) string {
 	if f[0] == 1 {
 		bp = "OFF"
 	} else if f[0] != 0 {
-		bp = fmt.Sprintf("コード%d", f[0])
+		bp = fmt.Sprintf(tr("コード%d"), f[0])
 	}
 	sh := "ON"
 	if f[1] == 2 {
 		sh = "OFF"
 	} else if f[1] != 0 {
-		sh = fmt.Sprintf("コード%d", f[1])
+		sh = fmt.Sprintf(tr("コード%d"), f[1])
 	}
-	form := "ノーマル"
+	form := tr("ノーマル")
 	if f[2] == 5 {
 		form = "SD"
 	} else if f[2] != 0 && f[2] != 2 {
-		form = fmt.Sprintf("コード%d", f[2])
+		form = fmt.Sprintf(tr("コード%d"), f[2])
 	}
-	move := "ノーマル"
+	move := tr("ノーマル")
 	if f[3] == 2 {
-		move = "飛行"
+		move = tr("飛行")
 	} else if f[3] != 0 {
-		move = fmt.Sprintf("コード%d", f[3])
+		move = fmt.Sprintf(tr("コード%d"), f[3])
 	}
-	return fmt.Sprintf("ボディFORM: %s ／ レッグMOVE: %s ／ バックパックVISIBILITY: %s ／ 盾ATTACH: %s", form, move, bp, sh)
+	return fmt.Sprintf(tr("ボディFORM: %s ／ レッグMOVE: %s ／ バックパックVISIBILITY: %s ／ 盾ATTACH: %s"), form, move, bp, sh)
 }
 
 // ウェザリングブロック探索: [色3][濃度][粒状感f][チッピング強度f][質感コード4]
@@ -152,7 +152,7 @@ func findWeathering(raw []byte, start, end int) int {
 }
 
 func weatheringDisplay(raw []byte, off int) string {
-	return fmt.Sprintf("エアブラシ #%02X%02X%02X 濃度%d ／ 粒状感%.0f ／ チッピング強度%.0f 質感 %s ／ 足元汚し%.0f ／ ウォッシング%.0f ／ スクラッチ%.0f ／ ダメージ%.0f",
+	return fmt.Sprintf(tr("エアブラシ #%02X%02X%02X 濃度%d ／ 粒状感%.0f ／ チッピング強度%.0f 質感 %s ／ 足元汚し%.0f ／ ウォッシング%.0f ／ スクラッチ%.0f ／ ダメージ%.0f"),
 		raw[off], raw[off+1], raw[off+2], raw[off+3],
 		f32at(raw, off+4)*100, f32at(raw, off+8)*100,
 		chippingName(raw[off+12:off+16]),
@@ -222,7 +222,7 @@ func bpBlocks(raw []byte) []bpBlock {
 			slots = append(slots, o)
 		}
 		name := id
-		if n, ok := partNames[id]; ok {
+		if n, ok := partNameFor(id); ok {
 			name = n
 		}
 		out = append(out, bpBlock{id: id, tab: fmt.Sprintf("BP%d %s", bpIndex, name),
@@ -239,7 +239,7 @@ func bpPaintDisplay(raw []byte) []string {
 		for k, off := range bp.slotOffs {
 			rough := f32at(raw, off+4)
 			metal := f32at(raw, off+12)
-			line := fmt.Sprintf("%s|色分け%d|#%02X%02X%02X|%d|%d|#%02X%02X%02X|%d",
+			line := fmt.Sprintf(tr("%s|色分け%d|#%02X%02X%02X|%d|%d|#%02X%02X%02X|%d"),
 				bp.tab, k+1, raw[off], raw[off+1], raw[off+2],
 				int(metal*100+0.5), int(rough*100+0.5),
 				raw[off+20], raw[off+21], raw[off+22], raw[off+23])
@@ -324,25 +324,25 @@ func collectEditFields(raw []byte) []EditField {
 			}
 			return o
 		}
-		add(prefix+" ノーマル強度", "number", "float100", offs(base), numVal(f32at(seg, base)*100), 0, 100)
+		add(prefix+tr(" ノーマル強度"), "number", "float100", offs(base), numVal(f32at(seg, base)*100), 0, 100)
 		for k := 0; k < 3; k++ {
 			co := cols + k*4
-			add(fmt.Sprintf("%s パターン色%d", prefix, k+1), "color", "color", offs(co), colorVal(segOff+co), 0, 0)
-			add(fmt.Sprintf("%s パターン色%d 濃度", prefix, k+1), "number", "byte", offs(co+3), fmt.Sprintf("%d", seg[co+3]), 0, 100)
-			add(fmt.Sprintf("%s パターン色%d エミッシブ", prefix, k+1), "number", "emissive", offs(cols+60+k*4), numVal(emissiveGame(f32at(seg, cols+60+k*4))), 0, 100)
-			add(fmt.Sprintf("%s パターン色%d ラフネス", prefix, k+1), "number", "float100", offs(cols+12+k*8), numVal(f32at(seg, cols+12+k*8)*100), 0, 100)
+			add(fmt.Sprintf(tr("%s パターン色%d"), prefix, k+1), "color", "color", offs(co), colorVal(segOff+co), 0, 0)
+			add(fmt.Sprintf(tr("%s パターン色%d 濃度"), prefix, k+1), "number", "byte", offs(co+3), fmt.Sprintf("%d", seg[co+3]), 0, 100)
+			add(fmt.Sprintf(tr("%s パターン色%d エミッシブ"), prefix, k+1), "number", "emissive", offs(cols+60+k*4), numVal(emissiveGame(f32at(seg, cols+60+k*4))), 0, 100)
+			add(fmt.Sprintf(tr("%s パターン色%d ラフネス"), prefix, k+1), "number", "float100", offs(cols+12+k*8), numVal(f32at(seg, cols+12+k*8)*100), 0, 100)
 			ovVal := "0"
 			if seg[cols+16+k*8] == 1 {
 				ovVal = "1"
 			}
-			fields = append(fields, EditField{ID: fmt.Sprintf("f%d", len(fields)), Label: fmt.Sprintf("%s パターン色%d 質感上書き", prefix, k+1), Tab: curTab, Type: "select", kind: "byte",
+			fields = append(fields, EditField{ID: fmt.Sprintf("f%d", len(fields)), Label: fmt.Sprintf(tr("%s パターン色%d 質感上書き"), prefix, k+1), Tab: curTab, Type: "select", kind: "byte",
 				offsets: offs(cols + 16 + k*8), Value: ovVal, Options: []EditOption{{"0", "OFF"}, {"1", "ON"}}})
 		}
-		add(prefix+" アングル", "number", "float100", offs(cols+72), numVal(f32at(seg, cols+72)*100), -360, 360)
-		add(prefix+" タイリングX", "number", "tiling", offs(cols+76), numVal(tilingGame(f32at(seg, cols+76))), 0, 100)
-		add(prefix+" タイリングY", "number", "tiling", offs(cols+80), numVal(tilingGame(f32at(seg, cols+80))), 0, 100)
-		add(prefix+" 位置X", "number", "float100", offs(cols+84), numVal(f32at(seg, cols+84)*100), -100, 100)
-		add(prefix+" 位置Y", "number", "float100", offs(cols+88), numVal(f32at(seg, cols+88)*100), -100, 100)
+		add(prefix+tr(" アングル"), "number", "float100", offs(cols+72), numVal(f32at(seg, cols+72)*100), -360, 360)
+		add(prefix+tr(" タイリングX"), "number", "tiling", offs(cols+76), numVal(tilingGame(f32at(seg, cols+76))), 0, 100)
+		add(prefix+tr(" タイリングY"), "number", "tiling", offs(cols+80), numVal(tilingGame(f32at(seg, cols+80))), 0, 100)
+		add(prefix+tr(" 位置X"), "number", "float100", offs(cols+84), numVal(f32at(seg, cols+84)*100), -100, 100)
+		add(prefix+tr(" 位置Y"), "number", "float100", offs(cols+88), numVal(f32at(seg, cols+88)*100), -100, 100)
 	}
 	addPaintSlot := func(prefix string, off int, replicas []int) {
 		offs := func(rel int) []int {
@@ -352,11 +352,11 @@ func collectEditFields(raw []byte) []EditField {
 			}
 			return o
 		}
-		add(prefix+" 色", "color", "color", offs(0), colorVal(off), 0, 0)
-		add(prefix+" メタリック", "number", "float100", offs(12), numVal(f32at(raw, off+12)*100), 0, 100)
-		add(prefix+" ラフネス", "number", "float100", offs(4), numVal(f32at(raw, off+4)*100), 0, 100)
-		add(prefix+" パネルライン色", "color", "color", offs(20), colorVal(off+20), 0, 0)
-		add(prefix+" パネルライン濃度", "number", "byte", offs(23), fmt.Sprintf("%d", raw[off+23]), 0, 100)
+		add(prefix+tr(" 色"), "color", "color", offs(0), colorVal(off), 0, 0)
+		add(prefix+tr(" メタリック"), "number", "float100", offs(12), numVal(f32at(raw, off+12)*100), 0, 100)
+		add(prefix+tr(" ラフネス"), "number", "float100", offs(4), numVal(f32at(raw, off+4)*100), 0, 100)
+		add(prefix+tr(" パネルライン色"), "color", "color", offs(20), colorVal(off+20), 0, 0)
+		add(prefix+tr(" パネルライン濃度"), "number", "byte", offs(23), fmt.Sprintf("%d", raw[off+23]), 0, 100)
 	}
 
 	// メイン6＋武器（同一IDの重複も出現ごとに。末尾参照は含めない）
@@ -393,7 +393,7 @@ func collectEditFields(raw []byte) []EditField {
 					break
 				}
 				slotOffs = append(slotOffs, o)
-				addPaintSlot(fmt.Sprintf("%s 色分け%d", label, k+1), o, []int{0})
+				addPaintSlot(fmt.Sprintf(tr("%s 色分け%d"), label, k+1), o, []int{0})
 			}
 			// グロー
 			for j := i + 24; j+16 <= end; j++ {
@@ -402,10 +402,10 @@ func collectEditFields(raw []byte) []EditField {
 				}
 				em, gr, gm := f32at(raw, j+4), f32at(raw, j+8), f32at(raw, j+12)
 				if em >= 0 && em < 1000 && gr >= 0 && gr <= 1 && gm >= 0 && gm <= 1 && (em > 0 || gm > 0) {
-					add(label+" グロー色", "color", "color", []int{j}, colorVal(j), 0, 0)
-					add(label+" グロー エミッシブ", "number", "emissive", []int{j + 4}, numVal(emissiveGame(em)), 0, 100)
-					add(label+" グロー メタリック", "number", "float100", []int{j + 12}, numVal(gm*100), 0, 100)
-					add(label+" グロー ラフネス", "number", "float100", []int{j + 8}, numVal(gr*100), 0, 100)
+					add(label+tr(" グロー色"), "color", "color", []int{j}, colorVal(j), 0, 0)
+					add(label+tr(" グロー エミッシブ"), "number", "emissive", []int{j + 4}, numVal(emissiveGame(em)), 0, 100)
+					add(label+tr(" グロー メタリック"), "number", "float100", []int{j + 12}, numVal(gm*100), 0, 100)
+					add(label+tr(" グロー ラフネス"), "number", "float100", []int{j + 8}, numVal(gr*100), 0, 100)
 					break
 				}
 			}
@@ -430,20 +430,20 @@ func collectEditFields(raw []byte) []EditField {
 				if k+1 < len(starts) {
 					se = starts[k+1]
 				}
-				addPattern(fmt.Sprintf("%s 色分け%dパターン", label, k+1), b.start+starts[k], seg[starts[k]:se], []int{0})
+				addPattern(fmt.Sprintf(tr("%s 色分け%dパターン"), label, k+1), b.start+starts[k], seg[starts[k]:se], []int{0})
 			}
 			// ウェザリング
 			if b.mainIdx >= 0 {
 				if off := findWeathering(raw, b.start, b.end); off >= 0 {
-					add(label+" ウェザリング エアブラシ色", "color", "color", []int{off}, colorVal(off), 0, 0)
-					add(label+" ウェザリング エアブラシ濃度", "number", "byte", []int{off + 3}, fmt.Sprintf("%d", raw[off+3]), 0, 100)
-					add(label+" ウェザリング 粒状感", "number", "float100", []int{off + 4}, numVal(f32at(raw, off+4)*100), 0, 100)
-					add(label+" ウェザリング チッピング強度", "number", "float100", []int{off + 8}, numVal(f32at(raw, off+8)*100), 0, 100)
-					fields = append(fields, chippingEditField(len(fields), label+" ウェザリング チッピング質感", raw, off))
-					add(label+" ウェザリング 足元汚し", "number", "float100", []int{off + 36}, numVal(f32at(raw, off+36)*100), 0, 100)
-					add(label+" ウェザリング ウォッシング", "number", "float100", []int{off + 44}, numVal(f32at(raw, off+44)*100), 0, 100)
-					add(label+" ウェザリング スクラッチ", "number", "float100", []int{off + 40}, numVal(f32at(raw, off+40)*100), 0, 100)
-					add(label+" ウェザリング ダメージ", "number", "float100", []int{off + 48}, numVal(f32at(raw, off+48)*100), 0, 100)
+					add(label+tr(" ウェザリング エアブラシ色"), "color", "color", []int{off}, colorVal(off), 0, 0)
+					add(label+tr(" ウェザリング エアブラシ濃度"), "number", "byte", []int{off + 3}, fmt.Sprintf("%d", raw[off+3]), 0, 100)
+					add(label+tr(" ウェザリング 粒状感"), "number", "float100", []int{off + 4}, numVal(f32at(raw, off+4)*100), 0, 100)
+					add(label+tr(" ウェザリング チッピング強度"), "number", "float100", []int{off + 8}, numVal(f32at(raw, off+8)*100), 0, 100)
+					fields = append(fields, chippingEditField(len(fields), label+tr(" ウェザリング チッピング質感"), raw, off))
+					add(label+tr(" ウェザリング 足元汚し"), "number", "float100", []int{off + 36}, numVal(f32at(raw, off+36)*100), 0, 100)
+					add(label+tr(" ウェザリング ウォッシング"), "number", "float100", []int{off + 44}, numVal(f32at(raw, off+44)*100), 0, 100)
+					add(label+tr(" ウェザリング スクラッチ"), "number", "float100", []int{off + 40}, numVal(f32at(raw, off+40)*100), 0, 100)
+					add(label+tr(" ウェザリング ダメージ"), "number", "float100", []int{off + 48}, numVal(f32at(raw, off+48)*100), 0, 100)
 				}
 			}
 			break
@@ -453,7 +453,7 @@ func collectEditFields(raw []byte) []EditField {
 	for _, bp := range bpBlocks(raw) {
 		curTab = bp.tab
 		for k, off := range bp.slotOffs {
-			prefix := fmt.Sprintf("色分け%d", k+1)
+			prefix := fmt.Sprintf(tr("色分け%d"), k+1)
 			addPaintSlot(prefix, off, []int{0})
 			end := off + bp.stride
 			if end > len(raw) {
@@ -478,10 +478,10 @@ func collectEditFields(raw []byte) []EditField {
 		}
 		name := fmt.Sprintf("%s%s%d %s", prefix, d.kind, decalCounts[key], d.tex)
 		curTab = d.tab
-		add(name+" 色", "color", "decalcolor",
+		add(name+tr(" 色"), "color", "decalcolor",
 			append([]int{}, d.slotOffs...),
 			fmt.Sprintf("#%02X%02X%02X", raw[off+2], raw[off+1], raw[off]), 0, 0)
-		add(name+" 濃度", "number", "decaldensity",
+		add(name+tr(" 濃度"), "number", "decaldensity",
 			[]int{off + 3}, numVal(float64(raw[off+3])/255*100), 0, 100)
 	}
 	curTab = ""
@@ -491,13 +491,13 @@ func collectEditFields(raw []byte) []EditField {
 		if f[0] == 1 {
 			bpVal = "1"
 		}
-		fields = append(fields, EditField{ID: fmt.Sprintf("f%d", len(fields)), Label: "バックパックVISIBILITY", Type: "select", kind: "byte",
+		fields = append(fields, EditField{ID: fmt.Sprintf("f%d", len(fields)), Label: tr("バックパックVISIBILITY"), Type: "select", kind: "byte",
 			offsets: []int{off}, Value: bpVal, Options: []EditOption{{"0", "ON"}, {"1", "OFF"}}})
 		shVal := "0"
 		if f[1] == 2 {
 			shVal = "2"
 		}
-		fields = append(fields, EditField{ID: fmt.Sprintf("f%d", len(fields)), Label: "盾ATTACH", Type: "select", kind: "byte",
+		fields = append(fields, EditField{ID: fmt.Sprintf("f%d", len(fields)), Label: tr("盾ATTACH"), Type: "select", kind: "byte",
 			offsets: []int{off + 1}, Value: shVal, Options: []EditOption{{"0", "ON"}, {"2", "OFF"}}})
 	}
 	return fields
@@ -508,7 +508,7 @@ func applyEdit(raw []byte, field EditField, value string) error {
 	case "color":
 		var r, g, b int
 		if _, err := fmt.Sscanf(value, "#%02x%02x%02x", &r, &g, &b); err != nil {
-			return fmt.Errorf("色の形式が不正です: %s", value)
+			return fmt.Errorf(tr("色の形式が不正です: %s"), value)
 		}
 		for _, o := range field.offsets {
 			raw[o], raw[o+1], raw[o+2] = byte(r), byte(g), byte(b)
@@ -516,7 +516,7 @@ func applyEdit(raw []byte, field EditField, value string) error {
 	case "decalcolor":
 		var r, g, b int
 		if _, err := fmt.Sscanf(value, "#%02x%02x%02x", &r, &g, &b); err != nil {
-			return fmt.Errorf("色の形式が不正です: %s", value)
+			return fmt.Errorf(tr("色の形式が不正です: %s"), value)
 		}
 		for _, o := range field.offsets {
 			raw[o], raw[o+1], raw[o+2] = byte(b), byte(g), byte(r) // BGR順
@@ -571,7 +571,7 @@ func applyEdit(raw []byte, field EditField, value string) error {
 			putF32(raw, o, internal)
 		}
 	default:
-		return fmt.Errorf("編集できない項目です")
+		return fmt.Errorf(tr("編集できない項目です"))
 	}
 	return nil
 }
@@ -579,11 +579,11 @@ func applyEdit(raw []byte, field EditField, value string) error {
 // 設計図名の書き換え（レコード再構築）
 func renameRecord(raw []byte, newName string) ([]byte, error) {
 	if strings.TrimSpace(newName) == "" {
-		return nil, fmt.Errorf("名前が空です")
+		return nil, fmt.Errorf(tr("名前が空です"))
 	}
 	_, nameBytes, ok := fstringName(raw, 4)
 	if !ok {
-		return nil, fmt.Errorf("設計図データが壊れています")
+		return nil, fmt.Errorf(tr("設計図データが壊れています"))
 	}
 	rest := raw[8+nameBytes:]
 	var out bytes.Buffer
@@ -593,7 +593,7 @@ func renameRecord(raw []byte, newName string) ([]byte, error) {
 	writeFString(&out, newName)
 	out.Write(rest)
 	if _, ok := parseHeader(out.Bytes(), 0, -1); !ok {
-		return nil, fmt.Errorf("名前変更後の検証に失敗しました")
+		return nil, fmt.Errorf(tr("名前変更後の検証に失敗しました"))
 	}
 	return out.Bytes(), nil
 }
@@ -605,7 +605,7 @@ func (l Library) duplicate(file string) (newFile, newName string, err error) {
 	}
 	name, _, ok := fstringName(raw, 4)
 	if !ok {
-		return "", "", fmt.Errorf("設計図データが壊れています")
+		return "", "", fmt.Errorf(tr("設計図データが壊れています"))
 	}
 	// 既存の名前とファイル名を避ける
 	existingNames := map[string]bool{}
@@ -614,9 +614,9 @@ func (l Library) duplicate(file string) (newFile, newName string, err error) {
 			existingNames[en.Name] = true
 		}
 	}
-	candidate := name + " のコピー"
+	candidate := name + tr(" のコピー")
 	for i := 2; existingNames[candidate]; i++ {
-		candidate = fmt.Sprintf("%s のコピー%d", name, i)
+		candidate = fmt.Sprintf(tr("%s のコピー%d"), name, i)
 	}
 	newRaw, err := renameRecord(raw, candidate)
 	if err != nil {
@@ -636,7 +636,7 @@ func (l Library) duplicate(file string) (newFile, newName string, err error) {
 		return "", "", err
 	}
 	if n, _, ok := fstringName(check, 4); !ok || n != candidate {
-		return "", "", fmt.Errorf("複製後の検証に失敗しました")
+		return "", "", fmt.Errorf(tr("複製後の検証に失敗しました"))
 	}
 	return newFile, candidate, nil
 }
@@ -656,7 +656,7 @@ func (l Library) edit(file, newName string, edits map[string]string) error {
 	for id, value := range edits {
 		f, ok := byID[id]
 		if !ok {
-			return fmt.Errorf("不明な編集項目です: %s", id)
+			return fmt.Errorf(tr("不明な編集項目です: %s"), id)
 		}
 		if value == f.Value {
 			continue
@@ -675,7 +675,7 @@ func (l Library) edit(file, newName string, edits map[string]string) error {
 	}
 	// 再パース検証
 	if _, ok := parseHeader(out, 0, -1); !ok {
-		return fmt.Errorf("編集後の検証に失敗しました（保存していません）")
+		return fmt.Errorf(tr("編集後の検証に失敗しました（保存していません）"))
 	}
 	extractDetail(out)
 	// バックアップしてから保存
