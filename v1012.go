@@ -171,8 +171,9 @@ func decalInfo(raw []byte) (lines []string, colorOff int) {
 // パターンありはテクスチャ名の長さで変わる（268/272等）。
 type bpBlock struct {
 	id       string
-	tab      string
-	start    int // パーツIDのオフセット
+	tab      string // タブ名は BP1〜BP8 のみ（v1.0.35。パーツ名はタブ内のみ）
+	name     string // パーツ名（タブ内表示・デカール所属表示用）
+	start    int    // パーツIDのオフセット
 	slotOffs []int
 	stride   int
 }
@@ -225,7 +226,7 @@ func bpBlocks(raw []byte) []bpBlock {
 		if n, ok := partNameFor(id); ok {
 			name = n
 		}
-		out = append(out, bpBlock{id: id, tab: fmt.Sprintf("BP%d %s", bpIndex, name),
+		out = append(out, bpBlock{id: id, tab: fmt.Sprintf("BP%d", bpIndex), name: name,
 			start: loc[0], slotOffs: slots, stride: stride})
 	}
 	return out
