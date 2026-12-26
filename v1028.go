@@ -43,17 +43,17 @@ func replaceCurrentExe(tmpPath string) (string, error) {
 	f.Close()
 	if rerr != nil || head[0] != 'M' || head[1] != 'Z' {
 		os.Remove(tmpPath)
-		return "", fmt.Errorf("ダウンロードしたファイルがEXEではありません")
+		return "", fmt.Errorf(tr("ダウンロードしたファイルがEXEではありません"))
 	}
 	oldPath := exe + ".old"
 	os.Remove(oldPath)
 	if err := os.Rename(exe, oldPath); err != nil {
-		return "", fmt.Errorf("現在のEXEを退避できませんでした: %w", err)
+		return "", fmt.Errorf(tr("現在のEXEを退避できませんでした: %w"), err)
 	}
 	if err := os.Rename(tmpPath, exe); err != nil {
 		// 失敗時は旧EXEを戻す
 		os.Rename(oldPath, exe)
-		return "", fmt.Errorf("新しいEXEを配置できませんでした: %w", err)
+		return "", fmt.Errorf(tr("新しいEXEを配置できませんでした: %w"), err)
 	}
 	if runtime.GOOS != "windows" {
 		os.Chmod(exe, 0o755)
