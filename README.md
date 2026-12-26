@@ -1,314 +1,466 @@
-# ガンブレ4 設計図ライブラリ切替ツール（exe版）
+# GB4 Blueprint Library Switcher (exe version)
 
-Python不要。`GB4_Blueprint_Library.exe` をダブルクリックするだけです。
-ブラウザでUIが開き、設計図をサムネイル付きで一覧表示します。
+[English](README.md) | [日本語](README_ja.md)
 
-## 使い方
+No Python required. Just double-click `GB4_Blueprint_Library.exe`.
+The UI opens in your browser and lists your blueprints with thumbnails.
+You can keep far more than the game's own limits (50 blueprints /
+10 dioramas) in the library, and write back only the ones you want
+to use into your save.
 
-1. ゲームを完全に終了する
-2. `GB4_Blueprint_Library.exe` をダブルクリック
-   （黒いウィンドウが出て、ブラウザが自動で開きます。
-     終了するときは黒いウィンドウを閉じてください）
-3. セーブパスは自動入力されます
-   （`%LOCALAPPDATA%\GB4\Saved\SaveGames\GUNDAMBREAKER4.sav`）
-4. 「セーブから取り込む」で現在の設計図をライブラリへ保存
-   （exeと同じフォルダの `library` に蓄積されます。重複は自動スキップ）
-5. 使いたい設計図のカードをクリックして選択（最大50件）し、
-   「選択した設計図をセーブへ書き戻す」を押す
-   - 元のセーブは `GUNDAMBREAKER4.sav.bak_日時` として自動バックアップ
-6. ゲームを起動すると、選んだ設計図が表示されます
+> **Unofficial tool.** This is a personally developed, unofficial tool
+> and is not affiliated with the game's developer or publisher.
+> Use it at your own risk. Because it rewrites your save data,
+> **backing up your whole save folder beforehand is strongly
+> recommended** (the tool also makes an automatic backup before
+> rewriting, but do not rely on that alone).
 
-設計図を50件以上作りたい場合は、ゲーム内で新しい設計図を保存するたびに
-手順4で取り込んでください。
+## How to use
 
-## 注意
+1. Quit the game completely.
+2. Double-click `GB4_Blueprint_Library.exe`
+   (a black console window appears and your browser opens automatically.
+   Close the black window to exit the tool).
+3. The save path is filled in automatically
+   (`%LOCALAPPDATA%\GB4\Saved\SaveGames\GUNDAMBREAKER4.sav`).
+4. Use "Import from save" to store your current blueprints in the library
+   (the library accumulates in
+   `%LOCALAPPDATA%\GB4_Blueprint_Library\library` and survives
+   overwriting the EXE with a newer version. Duplicates are skipped
+   automatically).
+5. Select the blueprints you want and press "Write back to save".
+   - Write-back adds them into free slots in the save
+     (the save holds at most 50 blueprints / 10 dioramas.
+     If you would exceed the limit, delete some on the save side first.
+     Import anything you do not want to lose into the library first).
+   - The original save is backed up automatically under
+     `backups/YYYY-MM-DD/` inside the library folder
+     (you can restore it from "Backup management").
+6. Start the game and the blueprints you wrote back will be there.
 
-- Windows SmartScreen の警告が出た場合は「詳細情報」→「実行」を選んでください
-  （個人作成の未署名exeのためです）
-- **Steamクラウド同期**: 競合ダイアログが出たらローカル側を選んでください
-- ゲーム起動中にセーブを書き換えないでください
-- `library` フォルダが設計図保管庫です。フォルダごとバックアップ推奨
-- 書き戻しはセーブ内の設計図を「選択したものだけ」に置き換えます。
-  消したくない設計図は先に必ず取り込んでおいてください
+If you want to create more than 50 blueprints, import them with step 4
+each time you save a new blueprint in the game.
 
-## パーツ名CSV（v1.0.11）
+## Notes
 
-- 「参照…」ボタンでWindows標準のファイル選択ダイアログが開き、選んだ
-  `part_names.csv` の元のパスをそのまま参照します（コピーしません）。
-  元のCSVを編集したら「更新」ボタンで再読込されます。
-- 画面上部に「CSV読込中: ○件（パス）」と表示されます。表示が
-  「CSV未読込」の場合は、CSVが見つかっていないためIDのまま表示されます。
-- CSVの形式は v1.0.32 から3列 `言語略称,ID,名前`（UTF-8）です。
-  言語略称は `ja`（日本語）/ `en`（英語）/ `zh-Hant`（繁體中文）。
-  例: `ja,HG_8001,HG ガンダム・エアリアル（頭）` /
+- If Windows SmartScreen warns you, choose "More info" → "Run anyway"
+  (this is a personally built, unsigned exe).
+- **Steam Cloud sync**: if a conflict dialog appears, choose the local copy.
+- While the game is running (or the save file is in use), operations that
+  change the save are blocked automatically. Do write-backs and deletions
+  after quitting the game.
+- The `library` folder is your blueprint store. Backing up the whole
+  folder is recommended.
+- How the game behaves when opening a blueprint that contains parts you
+  do not own, or one with an empty thumbnail, is unverified.
+
+## Language selection
+
+- Use the language selector at the top right to switch between
+  日本語 (ja) / English (en) / 繁體中文 (zh-Hant).
+  **The default is Japanese.** Your choice is saved in `config.json`
+  and kept for the next launch. Switching reloads the page and changes
+  the UI, detail labels, and part-name display together.
+
+## Part-name CSV
+
+- **The part-name CSV (`part_names.csv`) is not bundled with this tool
+  or this repository.** If you want part names displayed, prepare your
+  own CSV. (Without one, parts are shown by their raw IDs, and all
+  features such as importing and writing back blueprints still work.)
+- The "Browse…" button opens the standard Windows file picker and
+  references the chosen `part_names.csv` at its original path
+  (it is not copied). After editing the original CSV, press "Refresh"
+  to reload it.
+- The top of the page shows how many CSV rows were loaded
+  (with a per-language ja/en/zh-Hant breakdown) and the path.
+  If it says the CSV is not loaded, no CSV was found and raw IDs
+  are shown.
+- The CSV format is three columns, `language,ID,name` (UTF-8).
+  Use one of `ja` (Japanese) / `en` (English) / `zh-Hant`
+  (Traditional Chinese) as the language code.
+  Examples: `ja,HG_8001,HG ガンダム・エアリアル（頭）` /
   `en,HG_8001,HG Gundam Aerial (Head)` /
-  `zh-Hant,Head_1_C,頭部1中央`。
-  装着位置も位置ID（例 `ja,Arm_2_R,アーム 2 右`）で同じCSVに書けます。
-  旧形式の2列 `ID,名前` は日本語（ja）として読み込まれます（移行互換）。
-  選択中の言語の行がないパーツはIDのまま表示されます
-  （他言語の名前へはフォールバックしません）。
-- デフォルトの参照先は exe と同じフォルダと
-  `%LOCALAPPDATA%\GB4_Blueprint_Library\library\` です。
-  ライブラリ保存場所も同フォルダ配下です。
+  `zh-Hant,Head_1_C,頭部1中央`.
+  Attach positions can also be written in the same CSV by position ID
+  (e.g. `ja,Arm_2_R,アーム 2 右`).
+  Legacy two-column rows, `ID,name`, are read as Japanese (ja)
+  for migration compatibility.
+  A part with no row in the selected language is shown by its raw ID
+  (there is no fallback to another language's name).
+- By default the tool looks next to the exe and in
+  `%LOCALAPPDATA%\GB4_Blueprint_Library\library\`.
+  The library itself also lives under that folder.
 
-## v1.0.12 の追加機能
+## Check Update and logs
 
-- 詳細表示に、ビルダーズパーツのペイント、ウェザリング、デカール、
-  ボディFORM／レッグMOVE／バックパックVISIBILITY／盾ATTACHを追加。
-  タイリング・発光・スケールの換算を校正済みの値に更新しました。
-- ライブラリの設計図カードに「複製」ボタンを追加。
-  「○○ のコピー」という名前で新しい設計図として保存されます。
-- 「詳細・編集」から、ライブラリ内の設計図のパラメーターを直接編集できます
-  （設計図名、色分け・グロー・パターン・ビルダーズパーツのペイント、
-  ウェザリング、デカールのカラーリング、バックパックVISIBILITY、盾ATTACH）。
-  - 編集はライブラリのファイルにのみ保存され、元のセーブデータは変更されません。
-  - 保存前に元のライブラリファイルのバックアップ（.bak_日時）が作られます。
-  - サムネイルは編集後も更新されません（ゲーム内で再保存すると更新されます）。
-  - 元の設計図を残したい場合は、先に「複製」してからコピーを編集してください。
+- The "Check Update" button checks GitHub Releases for the latest
+  version. If a newer version exists you are notified, and one click
+  overwrites `GB4_Blueprint_Library.exe` in place (same name, same
+  location); the "Restart" button then launches the new EXE.
+- **From v1.0.33 onward, Check Update needs no GitHub token and no
+  account** (it checks the public repository unauthenticated).
+  Unauthenticated access is subject to GitHub's rate limit; if you hit
+  it, a message says so — wait a while and try again.
+  A token saved in `config.json` by an older version is deleted
+  automatically when v1.0.33 loads the config.
+- Debug logs are created per launch under
+  `%LOCALAPPDATA%\GB4_Blueprint_Library\logs\`
+  (only the newest 20 are kept). Use "Open log folder",
+  "Show latest log", and "Download latest log" at the top of the page
+  to view them; a downloaded log can be attached to a bug report as-is.
+  The contents of `part_names.csv` are never recorded.
 
-## v1.0.13 の変更
-- 詳細表示の「使用パーツ」一覧を削除しました（ビルダーズパーツの装着情報は「ビルダーズパーツ」タブに表示されます）。
-- 詳細表示・編集画面をパーツごとのタブ分け（頭／胴体／右腕／左腕／脚／バックパック／武器・盾／ビルダーズパーツ／その他）にしました。タブを切り替えても編集中の入力は保持されます。
+## License
 
-## v1.0.14 の変更
-- SD脚（SD_系パーツ）を使った設計図で、バックパックのパラメーターが「脚」タブに入ってしまいバックパックタブが表示されない不具合を修正しました。バックパックVISIBILITYがOFFの場合はバックパックのパラメーターを表示しません（ONに戻す切替は「その他」タブにあります）。
-- 「武器・盾」タブを射撃武器／近接武器／盾の3タブに分けました。
-- ビルダーズパーツも1つずつ別タブ（BP1、BP2、…）に分けました。装着位置・位置・回転・スケール・ペイント詳細と編集項目は各BPタブに入ります。
+All rights reserved. Publishing this repository does not grant any
+license to copy, modify, or redistribute it (no license file is
+included).
 
-## v1.0.15 の変更
-- ビルダーズパーツのタブ内で、パーツID（BpHG_…）を表示しないようにしました。
-- ビルダーズパーツの色設定枠を複数枠対応にしました。色枠の数はパーツごとに異なります（サンプルでは3〜6枠。例: ミサイルランチャーは6枠）。各色枠ごとに色・メタリック・ラフネス・パネルライン・パターンの表示と編集ができます。編集はその色枠だけに反映され、他の色枠や他のパーツには影響しません。
+## Changelog
 
-## v1.0.16 の変更
-- 「現在の機体」表示を追加しました。セーブデータ先頭の今使っている機体を
-  サムネイル付きで表示します。「もっと詳しく表示する」をONにすると
-  設計図と同じタブ形式で詳細が見られます。「ライブラリに保存」で
-  現在の機体を設計図としてライブラリに保存できます（名前は保存時に
-  指定できます）。現在の機体自体の編集やセーブへの書き戻しはできません
-  （表示とライブラリ保存のみです）。
-- デカール表示を改善しました。記録されているデカールをすべて表示し、
-  テクスチャ名・色・濃度が見られます。ライブラリの設計図では色と濃度を
-  編集できます。
-  - 位置・回転・スケール・DEPTH・エミッシブ・メタリック・ラフネス・
-    質感上書きは未確認のため表示・編集できません。
-  - デフォルトのままのデカールはセーブに記録されないため表示されません。
-    追加・変更したデカールのみ表示されます。
+### v1.0.12
 
-## v1.0.17 の変更
-- 現在の機体の詳細表示の漏れを修正しました。
-  - コーションマークのテクスチャ名（Ctn_HG_0781_00_oth 等）の中のID断片を
-    パーツと誤認し、胴体・右腕・左腕・脚・バックパックのラベルがずれて
-    タブやウェザリングが表示されなかった問題を修正しました。
-  - 同一IDのビルダーズパーツが複数装着されている場合（例: 同じBP×8）に
-    1つしか表示されなかった問題を修正しました。BP1〜BP8すべて表示・編集できます。
-    同一IDのメインパーツ・武器も出現ごとに表示します。
-  - デカールとコーションマークを所属パーツのタブに表示するようにしました
-    （コーションマークの色・濃度も表示・編集できます）。
-  - ウェザリングは、デフォルトから変更されたパーツをすべて表示します
-    （完全なデフォルトのパーツは表示しません）。
-  - デカールで膨らんだパーツでも位置・回転・スケールが表示されるようになりました。
-  - パーツ一覧に末尾参照のID（スキル等）が混ざらなくなりました。
+- Detail view gained Builders Parts paint, weathering, and decals,
+  plus body FORM / leg MOVE / backpack VISIBILITY / shield ATTACH.
+  Tiling, glow, and scale conversions were updated to calibrated values.
+- Library blueprint cards gained a "Duplicate" button, saving a new
+  blueprint named "○○ copy".
+- "Details / Edit" lets you edit a library blueprint's parameters
+  directly (blueprint name, colour slots / glow / patterns /
+  Builders Parts paint, weathering, decal colouring,
+  backpack VISIBILITY, shield ATTACH).
+  - Edits are saved only to the library file; the original save data
+    is not changed.
+  - A backup (`.bak_<date>`) of the original library file is made
+    before saving.
+  - The thumbnail is not updated after editing (re-saving in the game
+    updates it).
+  - To keep the original blueprint, duplicate it first and edit the copy.
 
-## v1.0.18 の変更
-- ウェザリングを完全デフォルトのパーツでも表示するようにしました
-  （頭・胴体・右腕・左腕・脚・バックパックの6パーツ分）。
-  バックパックVISIBILITYがOFFの場合は従来通りバックパック分を表示しません。
-- チッピング質感を名前で表示するようにしました
-  （デフォルト／赤錆／黒錆／緑錆／ライトメタル／ダークメタル／ゴールド／
-  コッパー／ブラス／クロームシルバー／チャコール／錆。未知の値はコード表示）。
-  ライブラリ設計図の編集でも選択式で変更できます。
-  質感変更で付随する内部値も合わせて書き換えます。
-- 設計図シェア文字列を追加しました。ライブラリ・セーブ内・現在の機体の
-  各カードの「シェア文字列」ボタンで `GB4BP1:` で始まる文字列を出力でき、
-  画面上部の取り込み欄に貼り付けるとライブラリに取り込まれます
-  （名前は文字列内のものか、取り込み時に入力したもの）。
-  - サムネイルは含まれないため、取り込んだ設計図のサムネイルは空になります
-    （ゲーム内で再保存すると更新されます）。
-  - 未所有パーツを含む設計図や、サムネイルが空の設計図をゲーム内で
-    開いた場合の挙動は未確認です。書き戻す前にバックアップを確認してください。
-  - デカールの投影データが多い機体では文字列が長くなることがあります。
-  - ジオラマのシェアは対象外です。
-- 表示漏れの自己チェックで見つけた分も修正しました:
-  パターンの質感上書きを編集可能に、グロー（エミッシブが小さい場合）の
-  表示漏れを修正、位置・回転・スケールを全ゼロ／記録なしの場合も表示。
+### v1.0.13
 
-## v1.0.19 の変更
-- 「まとめて選択」ボタンを追加しました。押すと選択モードになり、
-  設計図・ジオラマのカード全体をクリック／タップで選べるようになります
-  （セーブ側・ライブラリ側すべて、もう一度押すと解除、選択中は青枠）。
-  選択モード中はカード内のボタン（複製・削除・詳細・シェア文字列・
-  保存・書き戻し等）は押せなくなります。もう一度「まとめて選択」を
-  押すと通常モードに戻り、ボタンが押せるようになります。
-  選んだものは各見出し下の「まとめて〜」ボタンで、まとめて削除・
-  まとめて書き戻し・まとめてライブラリ保存などの一括操作ができます。
-  「選択をすべて解除」ボタンも付けました。
-  チェックボックスは少し大きくし、選択状態の表示として残しています
-  （選択モード中はカード全体を押してください）。
-- 「もっと詳しく表示する」の反応を速くしました。これまでは押すたびに
-  全設計図・セーブ・CSVを読み直していたため、詳細ボタンが出るまで
-  待たされていました。今は読み込み済みデータのまま詳細ボタンの
-  表示／非表示を切り替えるだけなので、すぐ反映されます。
-  表示される詳細の内容は変わりません。
+- Removed the "parts used" list from the detail view (Builders Parts
+  attach information is shown in the Builders Parts tabs).
+- Detail/edit screens are now split into per-part tabs
+  (Head / Torso / Right Arm / Left Arm / Legs / Backpack /
+  Weapons & Shield / Builders Parts / Other). In-progress edits are
+  kept when switching tabs.
 
-## v1.0.20 の変更
-- 「まとめて選択」ボタンを画面最上部から、各見出し
-  （現在のセーブデータの設計図／ライブラリの設計図／
-  現在のセーブデータのジオラマ／ライブラリのジオラマ）の下、
-  一括操作ボタン（まとめてライブラリに保存・まとめて削除・
-  まとめて書き戻す）の前に移しました。選択モードは見出しごとに
-  独立しています（他の見出しのカードには影響しません）。
-- 一括操作ボタンは、その見出しで「まとめて選択」を押して
-  選択モードに入り、1個以上選んでいるときだけ押せるように
-  しました（それ以外は無効表示になります）。
-- シェア文字列の取り込みを、ライブラリの設計図の下の
-  「シェア文字列を取り込む」ボタンにしました。押すと取り込み用の
-  ウィンドウが出て、貼り付け欄・設計図名・取り込みボタンが
-  その中に入ります。
+### v1.0.14
 
-## v1.0.21 の変更
-- 日本語名の設計図がゲーム内で「????????」と表示される問題を修正しました。
-  シェア文字列の取り込み・現在の機体のライブラリ保存・複製・名前編集で
-  日本語名を書くとき、ゲーム本来の形式（UTF-16、負の長さ）で書くように
-  しました（これまではUTF-8のまま書いていたため、ゲームが読めませんでした）。
-  英数字のみの名前はこれまで通りの形式です。
-- 旧バージョンで取り込んだ日本語名の設計図も、セーブへ書き戻すときに
-  自動で正しい形式に直ります。すでにゲーム内で「????」になっている設計図は、
-  セーブ側のその設計図を削除してから、ライブラリから書き戻し直してください。
+- Fixed SD legs (SD_ parts) causing backpack parameters to land in the
+  Legs tab so the Backpack tab never appeared. When backpack
+  VISIBILITY is OFF, backpack parameters are not shown
+  (the switch to turn it back ON is in the "Other" tab).
+- Split the "Weapons & Shield" tab into Shooting Weapon /
+  Melee Weapon / Shield.
+- Builders Parts also got one tab each (BP1, BP2, …). Attach position,
+  position, rotation, scale, paint details, and edit fields live in
+  each BP tab.
 
-## v1.0.22 の変更
-- ゲームが起動中、またはセーブファイルが使用中のときは、
-  セーブデータを変更する操作（設計図・ジオラマの書き戻し、
-  セーブ内の設計図・ジオラマの削除、一括操作を含む）を
-  できないようにしました。
-  - 画面上部に警告が表示され、該当ボタンが無効になります。
-    ボタンを押せてしまう場合でも、実行直前に再確認して拒否します。
-  - 読み取り・詳細表示・ライブラリの操作（複製・編集・削除・
-    シェア文字列など）はそのまま使えます。
-  - ゲームを終了すると、数秒以内に自動で使えるようになります
-    （「更新」を押しても反映されます）。
-- 検出方法と限界:
-  - ゲームの起動は、Windowsの `tasklist` で
-    `GB4-Win64-Shipping.exe` プロセスがあるかで判定します。
-  - セーブファイルの使用中は、他のソフトがファイルを開いていて
-    書き込み用に開けない（共有違反）場合に判定します。
-    ゲームがセーブファイルを開きっぱなしにしない場合は、
-    この判定では検出できません（プロセス判定が主な防御です）。
-  - 判定できない環境では誤ってブロックしないようにしています。
-    そのため、検出をすり抜ける可能性はゼロではありません。
-    従来通り、書き戻し・削除はゲーム終了後に行ってください。
+### v1.0.15
 
-## v1.0.23 の変更
-- 「シェア文字列を取り込む」ボタンを、ライブラリの設計図の
-  カード一覧の下から、「まとめて選択」ボタンの前に移しました。
-  押すと取り込み用のウィンドウが出る動作はこれまで通りです。
+- Part IDs (BpHG_…) are no longer shown inside Builders Parts tabs.
+- Builders Parts colour slots are now multi-slot. The number of slots
+  varies by part (3–6 in samples; e.g. the missile launcher has 6).
+  Each slot's colour, metallic, roughness, panel line, and pattern can
+  be viewed and edited. An edit applies only to that slot and does not
+  affect other slots or parts.
 
-## v1.0.24 の変更
-- 検索ボックスを追加しました。設計図・ジオラマの名前やパーツ名
-  （CSV参照の名前・パーツID）で、全セクションを即時に絞り込めます。
-- 表示切替（カード表示／リスト表示）を追加しました。
-  選んだ表示は次回起動時も保持されます。
-- 各セクション（現在の機体／セーブの設計図／ライブラリの設計図／
-  セーブのジオラマ／ライブラリのジオラマ）の見出しを押すと
-  折りたためるようにしました。折りたたみ状態も保持されます。
-- セーブの自動バックアップを、ライブラリフォルダ内の
-  `backups` フォルダに日付別フォルダで保存するようにしました
-  （例: `backups/2026-12-23/GUNDAMBREAKER4_20261223_171000_設計図書き戻し.sav`）。
-  旧バージョンがセーブファイルの隣に作ったバックアップ
-  （`GUNDAMBREAKER4.sav.bak_*` / `.backup_*`）も管理画面に表示されます。
-- 「バックアップ管理」画面を追加しました。
-  - バックアップの一覧（日時・操作・サイズ）を表示し、
-    復元と個別削除ができます。復元前に現在のセーブも
-    自動バックアップされます。ゲーム起動中は復元できません。
-  - バックアップを保存する期間を選べます
-    （1日／7日／14日／28日／削除しない。初期値は「削除しない」）。
-    期間を過ぎたバックアップは `backups` フォルダ内だけ自動削除され、
-    セーブ本体・ライブラリの設計図／ジオラマ・旧形式バックアップは
-    自動削除されません。
+### v1.0.16
 
-## v1.0.28 の変更
-- EXE名を固定名 `GB4_Blueprint_Library.exe` にしました。Check Updateは
-  新しいEXEをダウンロードして、実行中のEXEと同じ名前・同じ場所に
-  上書き置き換えします（旧EXEは一時的に `.old` に退避され、次回起動時に
-  削除されます。失敗時は旧EXEが残ります）。更新後は「再起動」ボタンで
-  新しいEXEが起動します。
-- 移行方法: 今回だけ、ダウンロードした固定名EXEを今までのEXEと
-  置き換えて使ってください。以降はCheck Updateで上書き更新できます。
+- Added the "Current machine" display: the machine you are currently
+  using, from the head of the save data, shown with its thumbnail.
+  With "Show more details" ON you can see the same tabbed detail view
+  as blueprints. "Save to library" stores the current machine as a
+  blueprint in the library (you can specify the name when saving).
+  The current machine itself cannot be edited or written back to the
+  save (display and library saving only).
+- Improved decal display. All recorded decals are shown with texture
+  name, colour, and density; colour and density are editable for
+  library blueprints.
+  - Position, rotation, scale, DEPTH, emissive, metallic, roughness,
+    and material override are unconfirmed, so they cannot be shown
+    or edited.
+  - Decals left at their defaults are not recorded in the save, so
+    they are not shown. Only added/changed decals appear.
 
-## v1.0.27 の変更
-- 設計図レコードがスロット番号順に並んでいないセーブ（別プラットフォーム版等）や、
-  最初のカスタムカラーが白でないセーブでも、設計図セクションを検出できるように
-  修正しました（以前は「設計図セクションが見つかりません」エラーになっていました）。
-  表示・操作はスロット番号順です。
-- 一部の設計図で詳細表示がエラーになる問題も修正しました。
+### v1.0.17
 
-## v1.0.26 の変更
-- GitHub ReleaseにEXE単体も添付するようにし、Check UpdateはEXEアセットを優先してダウンロードします（EXEがなければzip）。
+- Fixed gaps in the current machine's detail view.
+  - A caution-mark texture name (e.g. `Ctn_HG_0781_00_oth`) contained
+    an ID fragment that was mistaken for a part, shifting the Torso /
+    Right Arm / Left Arm / Legs / Backpack labels so tabs and
+    weathering did not appear. Fixed.
+  - When several Builders Parts with the same ID were attached
+    (e.g. the same BP ×8), only one was shown. BP1–BP8 are now all
+    shown and editable. Main parts and weapons with the same ID are
+    also shown per occurrence.
+  - Decals and caution marks are now shown in their owning part's tab
+    (caution-mark colour and density can also be viewed and edited).
+  - Weathering is shown for every part changed from the default
+    (completely default parts are not shown).
+  - Position, rotation, and scale now appear even for parts bloated
+    by decals.
+  - Trailing reference IDs (skills etc.) no longer mix into the
+    parts list.
 
-## v1.0.25 の変更
+### v1.0.18
 
-- 「Check Update」ボタンを追加。GitHub Releases（プライベートリポジトリ
-  `GOME-Z/GB4_Blueprint_Library`）の最新版を確認し、新しいバージョンが
-  あれば通知して、ワンクリックでEXE zipをEXEと同じフォルダへ
-  ダウンロードできます（自動置き換えはしません。解凍して新しいEXEを
-  使ってください）。
-- プライベートリポジトリのため、初回は「GitHubトークン設定」から
-  自分のGitHubアクセストークン（対象リポジトリのContents読み取り権限）
-  を設定してください。トークンはこのPCのconfig.jsonに保存され、
-  送信先はGitHub APIのみです。空欄で保存すると削除します。
+- Weathering is now shown even for completely default parts
+  (the six parts: Head, Torso, Right Arm, Left Arm, Legs, Backpack).
+  When backpack VISIBILITY is OFF, the backpack entry is still hidden.
+- Chipping texture is shown by name
+  (Default / Red Rust / Black Rust / Green Rust / Light Metal /
+  Dark Metal / Gold / Copper / Brass / Chrome Silver / Charcoal /
+  Rust; unknown values show as codes).
+  It can also be changed with a selector when editing library
+  blueprints. Internal values that accompany a texture change are
+  rewritten together.
+- Added blueprint share strings. The "Share string" button on library,
+  save, and current-machine cards outputs a string starting with
+  `GB4BP1:`; pasting it into the import field at the top of the page
+  imports it into the library (the name is the one inside the string,
+  or one you enter at import time).
+  - No thumbnail is included, so an imported blueprint's thumbnail is
+    empty (re-saving in the game updates it).
+  - How the game behaves with blueprints containing unowned parts or
+    empty thumbnails is unverified. Check your backup before writing
+    back.
+  - Machines with a lot of decal projection data can produce long
+    strings.
+  - Diorama sharing is not supported.
+- Also fixed items found by a display-gap self-check: pattern material
+  override is now editable, glow display gaps when emissive is small
+  are fixed, and position/rotation/scale are shown even when all zero
+  or unrecorded.
 
-## v1.0.29 高速化・修正
+### v1.0.19
 
-- 一覧表示・更新を高速化（詳細解析のキャッシュ＋並列化＋デカール所属判定の再計算排除）。
-  設計図50件の大きいセーブでも初回数秒、2回目以降は1秒未満が目安です。
-- ライブラリの「まとめて削除」を1回の通信で処理するようにしました。
-- ジオラマ一覧で、ジオラマ内のサブオブジェクトを誤ってジオラマとして
-  数えていた問題を修正（使用量が上限を超えて表示される場合がありました）。
-- セーブ書込をアトミック化（書込中のクラッシュでセーブが壊れにくく）。
-- 一括選択が古い対象を指したまま残らないよう、更新時に剪定します。
+- Added the "Select multiple" button. Pressing it enters selection
+  mode, where whole blueprint/diorama cards can be clicked/tapped to
+  select them (save side and library side alike; press again to exit;
+  selected cards get a blue border). In selection mode, buttons inside
+  cards (Duplicate, Delete, Details, Share string, Save, Write back,
+  etc.) cannot be pressed. Press "Select multiple" again to return to
+  normal mode. Selected items can be bulk-deleted, bulk-written-back,
+  bulk-saved to the library, etc. with the "Bulk …" buttons under each
+  heading. A "Clear all selection" button was also added.
+  Checkboxes were made slightly larger and remain as the selection
+  indicator (in selection mode, press the whole card).
+- Made "Show more details" respond faster. Previously every press
+  re-read all blueprints, the save, and the CSV, so you waited for the
+  detail buttons to appear. Now it only toggles detail-button
+  visibility using already-loaded data, so it applies immediately.
+  The detail contents shown are unchanged.
 
-## v1.0.30 修正
+### v1.0.20
 
-- ジオラマ等で「まとめて選択」しても選択中0件のまま一括操作ボタンが
-  有効にならない問題を修正。更新時の選択剪定でSetを差し替えていたため、
-  カード側が古いSetを更新していました。剪定は描画前に中身だけ行い、
-  カードは常に現在の選択Setを参照します。
-- ライブラリから削除した設計図・ジオラマが、旧フォルダからの自動取り込みで
-  復活しないよう、削除記録をライブラリ内に残すようにしました。
-  明示的に再保存・取り込みした場合は通常通り登録されます。
+- Moved the "Select multiple" button from the very top of the page to
+  under each heading (blueprints in the current save / library
+  blueprints / dioramas in the current save / library dioramas),
+  before the bulk-operation buttons (bulk save to library, bulk
+  delete, bulk write back). Selection mode is independent per heading
+  (it does not affect cards under other headings).
+- Bulk-operation buttons are now enabled only while that heading is in
+  selection mode with at least one item selected (otherwise they are
+  shown disabled).
+- Share-string import is now the "Import share string" button under
+  the library blueprints. Pressing it opens an import window
+  containing the paste field, blueprint name, and import button.
 
-## v1.0.31 修正・デバッグログ追加
+### v1.0.21
 
-- ゲーム内で設計図を削除するとスロット番号に欠番が残るセーブ
-  （例: 7件で番号が0,1,2,3,4,7,6）で「設計図セクションが
-  見つかりません」エラーになり、現在の機体も読めなかった問題を修正。
-  欠番のあるセーブをそのまま読み込めます。
-- ライブラリからセーブへ書き戻すときは、既存のスロット番号と
-  衝突しない空き番号（欠番があればそこ）を割り当てます。
-- セーブ内の設計図を削除したとき、残りのスロット番号を詰め直さず
-  そのまま保持するようにしました（ゲーム本来の挙動に合わせました）。
-  ジオラマ書き戻しも空き番号を割り当て、書込前に再パース検証します。
-- デバッグ用LOGファイルを追加しました。
-  - 保存場所: `%LOCALAPPDATA%\GB4_Blueprint_Library\logs\` 配下に
-    `gb4lib_日時.log` として起動ごとに作成されます。EXEを上書き
-    更新しても消えません。古いログは新しい20件だけ残ります。
-  - 記録内容: 起動／終了、バージョン、セーブパス、設計図の件数と
-    スロット番号、現在の機体の読込結果、エラー詳細（どの検証で
-    落ちたか）、書き戻し／削除／取り込み／更新確認などの成否。
-  - GitHubトークンと `part_names.csv` の中身は記録しません。
-  - 画面上部の「ログフォルダを開く」でフォルダを開けます。
-    「最新ログを表示」では内容を確認でき、「最新ログをダウンロード」
-    で保存したファイルをそのまま不具合報告に添付できます。
+- Fixed Japanese blueprint names showing as "????????" in the game.
+  When writing a Japanese name during share-string import, saving the
+  current machine to the library, duplicating, or editing a name, it
+  is now written in the game's native format (UTF-16, negative length)
+  (previously it was written as UTF-8, which the game could not read).
+  Names with only ASCII characters keep the previous format.
+- Japanese-named blueprints imported with older versions are also
+  automatically corrected when written back to the save. For a
+  blueprint already showing "????" in the game, delete that blueprint
+  on the save side, then write it back from the library again.
 
-## v1.0.32 多言語対応
+### v1.0.22
 
-- 画面右上の言語選択で日本語（ja）/ English（en）/ 繁體中文（zh-Hant）を
-  切り替えられます。デフォルトは日本語で、選択は `config.json` に保存され
-  次回起動時も維持されます。切替時は画面が再読み込みされ、UI・詳細ラベル・
-  パーツ名表示がまとめて切り替わります。
-- パーツ名・装着位置名の内蔵名を廃止し、`part_names.csv` 参照のみにしました。
-  CSVは3列形式 `言語略称,ID,名前`（上記「パーツ名CSV」参照）。
-  旧2列形式は ja として読めます。
-- 旧バージョンが exe 横に作った `part_names.json` は読み込まなくなりました
-  （ファイル自体は削除しません）。
-- CSV読込表示に言語別件数（ja/en/zh-Hant）が付きます。
-- デバッグログに選択言語を記録します（ログ文言自体は従来通り）。
+- While the game is running or the save file is in use, operations
+  that change the save data (writing back blueprints/dioramas,
+  deleting blueprints/dioramas inside the save, including bulk
+  operations) are now disabled.
+  - A warning appears at the top of the page and the relevant buttons
+    are disabled. Even if a button can somehow be pressed, the check
+    is repeated right before execution and the operation is refused.
+  - Reading, detail display, and library operations (duplicate, edit,
+    delete, share strings, etc.) remain available.
+  - After quitting the game, operations become available again within
+    a few seconds (pressing "Refresh" also reflects it).
+- Detection method and limits:
+  - The game running is detected by looking for the
+    `GB4-Win64-Shipping.exe` process with Windows `tasklist`.
+  - The save file being in use is detected when another program has
+    the file open and it cannot be opened for writing (sharing
+    violation). If the game does not keep the save file open, this
+    check cannot detect it (the process check is the main defence).
+  - In environments where detection is impossible, the tool avoids
+    blocking by mistake. The chance of slipping past detection is
+    therefore not zero. As before, do write-backs and deletions after
+    quitting the game.
+
+### v1.0.23
+
+- Moved the "Import share string" button from below the library
+  blueprint card list to before the "Select multiple" button.
+  Pressing it still opens the import window as before.
+
+### v1.0.24
+
+- Added a search box. All sections can be filtered instantly by
+  blueprint/diorama name or part name (CSV name / part ID).
+- Added view switching (card view / list view). Your choice is kept
+  for the next launch.
+- Each section heading (Current machine / Save blueprints / Library
+  blueprints / Save dioramas / Library dioramas) can now be clicked
+  to collapse it. Collapse state is also kept.
+- Automatic save backups are now stored in date folders under the
+  `backups` folder inside the library folder
+  (e.g. `backups/2026-12-23/GUNDAMBREAKER4_20261223_171000_<operation>.sav`).
+  Backups older versions made next to the save file
+  (`GUNDAMBREAKER4.sav.bak_*` / `.backup_*`) also appear in the
+  management screen.
+- Added a "Backup management" screen.
+  - Lists backups (date/time, operation, size) and lets you restore
+    or individually delete them. The current save is backed up
+    automatically before a restore. Restoring is not possible while
+    the game is running.
+  - You can choose how long backups are kept
+    (1 day / 7 days / 14 days / 28 days / never delete; the default
+    is "never delete"). Expired backups are auto-deleted only inside
+    the `backups` folder; the save itself, library blueprints/
+    dioramas, and legacy-format backups are never auto-deleted.
+
+### v1.0.28
+
+- The EXE name is now the fixed `GB4_Blueprint_Library.exe`.
+  Check Update downloads the new EXE and overwrites the running EXE
+  with the same name in the same place (the old EXE is temporarily
+  moved aside as `.old` and deleted on the next launch; if the swap
+  fails, the old EXE remains). After updating, the "Restart" button
+  launches the new EXE.
+- Migration: just this once, replace your previous EXE with the
+  downloaded fixed-name EXE. After that, Check Update can overwrite
+  in place.
+
+### v1.0.27
+
+- Saves whose blueprint records are not in slot-number order (e.g.
+  other-platform saves), or whose first custom colour is not white,
+  can now have their blueprint section detected (previously they
+  produced a "blueprint section not found" error).
+  Display and operations are in slot-number order.
+- Also fixed detail display erroring for some blueprints.
+
+### v1.0.26
+
+- The EXE itself is now also attached to GitHub Releases, and
+  Check Update prefers downloading the EXE asset (zip if there is
+  no EXE).
+
+### v1.0.25
+
+- Added the "Check Update" button. It checks the latest version on
+  GitHub Releases (`GOME-Z/GB4_Blueprint_Library`), notifies you if a
+  newer version exists, and lets you download the EXE zip next to the
+  EXE in one click (no automatic replacement; unzip and use the new
+  EXE).
+- At the time, the repository was private and a GitHub token had to be
+  configured, but with the repository now public, **the token was
+  abolished in v1.0.33** (see "Check Update and logs" above).
+
+### v1.0.29 Speed-ups and fixes
+
+- Faster listing/refresh (detail-parse caching + parallelisation +
+  eliminating decal-ownership recomputation). Even with a large save
+  of 50 blueprints, a few seconds the first time and under a second
+  from the second time is the guideline.
+- Library "bulk delete" is now processed in a single request.
+- Fixed diorama listing mistakenly counting sub-objects inside a
+  diorama as dioramas (usage could display over the limit).
+- Save writing is now atomic (a crash mid-write is less likely to
+  corrupt the save).
+- Bulk selections are pruned on refresh so they never keep pointing
+  at stale targets.
+
+### v1.0.30 Fixes
+
+- Fixed bulk-operation buttons never enabling because selecting
+  multiple dioramas etc. left the selected count at 0. Refresh-time
+  selection pruning was replacing the Set, so cards were updating the
+  old Set. Pruning now only empties the contents before rendering,
+  and cards always reference the current selection Set.
+- Blueprints/dioramas deleted from the library no longer revive via
+  auto-import from old folders: a deletion record is kept inside the
+  library. Explicitly re-saving or re-importing registers them
+  normally again.
+
+### v1.0.31 Fixes and debug log
+
+- Fixed a "blueprint section not found" error (and the current machine
+  being unreadable) for saves where deleting blueprints in the game
+  left gaps in the slot numbers (e.g. 7 blueprints numbered
+  0,1,2,3,4,7,6). Saves with gaps now load as they are.
+- When writing back from the library to the save, a free number that
+  does not collide with existing slot numbers is assigned (using a
+  gap if there is one).
+- Deleting a blueprint inside the save now keeps the remaining slot
+  numbers as they are instead of renumbering (matching the game's own
+  behaviour). Diorama write-back also assigns free numbers and
+  re-parses to verify before writing.
+- Added a debug LOG file.
+  - Location: created per launch as `gb4lib_<date/time>.log` under
+    `%LOCALAPPDATA%\GB4_Blueprint_Library\logs\`. It does not
+    disappear when the EXE is overwritten by an update. Only the
+    newest 20 logs are kept.
+  - Contents: launch/exit, version, save path, blueprint counts and
+    slot numbers, current-machine load result, error details (which
+    validation failed), and success/failure of write-back / delete /
+    import / update checks.
+  - Credentials and the contents of `part_names.csv` are not recorded
+    (from v1.0.33 onward there are no credentials at all).
+  - "Open log folder" at the top of the page opens the folder.
+    "Show latest log" displays its contents, and
+    "Download latest log" saves a file you can attach to a bug
+    report as-is.
+
+### v1.0.32 Multilingual support
+
+- The language selector at the top right switches between
+  日本語 (ja) / English (en) / 繁體中文 (zh-Hant). The default is
+  Japanese; your choice is saved in `config.json` and kept for the
+  next launch. Switching reloads the page and changes the UI, detail
+  labels, and part-name display together.
+- Built-in part/attach-position names were abolished in favour of
+  `part_names.csv` lookup only. The CSV is the three-column format
+  `language,ID,name` (see "Part-name CSV" above).
+  Legacy two-column rows can be read as ja.
+- `part_names.json`, which older versions created next to the exe, is
+  no longer read (the file itself is not deleted).
+- The CSV load display now includes per-language counts
+  (ja/en/zh-Hant).
+- The selected language is recorded in the debug log (the log wording
+  itself is unchanged).
+
+### v1.0.33 Repository made public, token abolished
+
+- The repository was made public and an English README (`README.md`)
+  was added (the Japanese version is `README_ja.md`). The EXE zip
+  contains both the English and Japanese READMEs.
+- The GitHub token for Check Update was abolished. Its settings UI,
+  storage, and sending were all removed; the public repository's
+  Releases API is checked unauthenticated. Rate-limit errors are
+  shown in Japanese / English / Traditional Chinese.
+- A token saved in `config.json` by an older version is deleted
+  automatically when the config is loaded (other settings are kept).
+- `part_names.csv` remains unbundled, as before. Prepare your own if
+  you need it (see "Part-name CSV" above).
