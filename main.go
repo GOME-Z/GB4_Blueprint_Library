@@ -284,34 +284,34 @@ func locateSectionDiag(data []byte) (Section, string, error) {
 	for {
 		idx := bytes.Index(data[pos:], []byte{2, 0, 0, 0})
 		if idx < 0 {
-			diag := fmt.Sprintf("セーブサイズ=%d 有効な設計図ヘッダ=%d件", len(data), 0)
+			diag := fmt.Sprintf(tr("セーブサイズ=%d 有効な設計図ヘッダ=%d件"), len(data), 0)
 			if hdrs := scanValidRecordHeaders(data); len(hdrs) > 0 {
 				indexes := make([]int, len(hdrs))
 				for i, h := range hdrs {
 					indexes[i] = h.Index
 				}
-				diag = fmt.Sprintf("セーブサイズ=%d 有効な設計図ヘッダ=%d件 スロット番号(ファイル順)=%v", len(data), len(hdrs), indexes)
+				diag = fmt.Sprintf(tr("セーブサイズ=%d 有効な設計図ヘッダ=%d件 スロット番号(ファイル順)=%v"), len(data), len(hdrs), indexes)
 			}
 			if len(failures) > 0 {
-				diag += " 候補の失敗理由: " + strings.Join(failures, " / ")
+				diag += tr(" 候補の失敗理由: ") + strings.Join(failures, " / ")
 			}
-			return Section{}, diag, fmt.Errorf("設計図セクションが見つかりませんでした（セーブ形式が想定と異なる可能性）")
+			return Section{}, diag, fmt.Errorf(tr("設計図セクションが見つかりませんでした（セーブ形式が想定と異なる可能性）"))
 		}
 		pos += idx
 		if pos+8 > len(data) {
-			return Section{}, fmt.Sprintf("セーブサイズ=%d 末尾で候補が途切れた offset=%d", len(data), pos), fmt.Errorf("設計図セクションが見つかりませんでした")
+			return Section{}, fmt.Sprintf(tr("セーブサイズ=%d 末尾で候補が途切れた offset=%d"), len(data), pos), fmt.Errorf(tr("設計図セクションが見つかりませんでした"))
 		}
 		count := i32(data, pos+4)
 		if count >= 0 && count <= 500 {
 			recStart := pos + 8
 			if count == 0 {
 				if matchNextSectionSig(data, recStart) {
-					return Section{CountOff: pos + 4, SectionEnd: recStart}, "設計図0件", nil
+					return Section{CountOff: pos + 4, SectionEnd: recStart}, tr("設計図0件"), nil
 				}
 			} else if hdr, ok := parseHeader(data, recStart, -1); ok {
 				if !validBlueprintIndex(hdr.Index) {
 					if len(failures) < 5 {
-						failures = append(failures, fmt.Sprintf("offset=%d count=%d 先頭スロット番号=%d が上限%d超", pos, count, hdr.Index, maxBlueprintIndex))
+						failures = append(failures, fmt.Sprintf(tr("offset=%d count=%d 先頭スロット番号=%d が上限%d超"), pos, count, hdr.Index, maxBlueprintIndex))
 					}
 					pos++
 					continue
@@ -329,7 +329,7 @@ func locateSectionDiag(data []byte) (Section, string, error) {
 				for k := 0; k < count; k++ {
 					if !validBlueprintIndex(cur.Index) || seen[cur.Index] {
 						valid = false
-						failReason = fmt.Sprintf("%d件目 スロット番号=%d が範囲外または重複", k+1, cur.Index)
+						failReason = fmt.Sprintf(tr("%d件目 スロット番号=%d が範囲外または重複"), k+1, cur.Index)
 						break
 					}
 					seen[cur.Index] = true
@@ -337,7 +337,7 @@ func locateSectionDiag(data []byte) (Section, string, error) {
 						nxt, ok := findNextRecordAny(data, cur.Start+30, seen)
 						if !ok {
 							valid = false
-							failReason = fmt.Sprintf("%d件目(スロット%d)の次レコードが見つからない count=%d", k+1, cur.Index, count)
+							failReason = fmt.Sprintf(tr("%d件目(スロット%d)の次レコードが見つからない count=%d"), k+1, cur.Index, count)
 							break
 						}
 						cur.End = nxt.Start
@@ -347,7 +347,7 @@ func locateSectionDiag(data []byte) (Section, string, error) {
 						end := findNextSectionSig(data, cur.Start+30)
 						if end < 0 {
 							valid = false
-							failReason = fmt.Sprintf("最終レコード(スロット%d)の後に次セクション署名が見つからない count=%d", cur.Index, count)
+							failReason = fmt.Sprintf(tr("最終レコード(スロット%d)の後に次セクション署名が見つからない count=%d"), cur.Index, count)
 							break
 						}
 						sectionEnd = end
@@ -360,7 +360,7 @@ func locateSectionDiag(data []byte) (Section, string, error) {
 						return records[a].Index < records[b].Index
 					})
 					sec := Section{CountOff: pos + 4, Records: records, SectionEnd: sectionEnd}
-					return sec, fmt.Sprintf("設計図%d件 スロット番号=%v", len(records), sectionIndexes(sec)), nil
+					return sec, fmt.Sprintf(tr("設計図%d件 スロット番号=%v"), len(records), sectionIndexes(sec)), nil
 				}
 				if len(failures) < 5 && failReason != "" {
 					failures = append(failures, fmt.Sprintf("offset=%d count=%d %s", pos, count, failReason))
@@ -528,16 +528,16 @@ func buildExportedSave(data []byte, sec Section, newRaws [][]byte) ([]byte, []in
 	out.Write(data[sec.SectionEnd:])
 	check, diag, err := locateSectionDiag(out.Bytes())
 	if err != nil {
-		return nil, nil, fmt.Errorf("検証失敗: %w（%s）", err, diag)
+		return nil, nil, fmt.Errorf(tr("検証失敗: %w（%s）"), err, diag)
 	}
 	if len(check.Records) != len(expect) {
-		return nil, nil, fmt.Errorf("検証失敗: 件数不一致（期待%d件 実際%d件）", len(expect), len(check.Records))
+		return nil, nil, fmt.Errorf(tr("検証失敗: 件数不一致（期待%d件 実際%d件）"), len(expect), len(check.Records))
 	}
 	// check.Records はスロット番号順。期待側も番号順に並べて比べる。
 	sort.Slice(expect, func(a, b int) bool { return expect[a].index < expect[b].index })
 	for i, r := range check.Records {
 		if r.Name != expect[i].name || r.Index != expect[i].index {
-			return nil, nil, fmt.Errorf("検証失敗: スロット%d「%s」が一致しません（実際 スロット%d「%s」）", expect[i].index, expect[i].name, r.Index, r.Name)
+			return nil, nil, fmt.Errorf(tr("検証失敗: スロット%d「%s」が一致しません（実際 スロット%d「%s」）"), expect[i].index, expect[i].name, r.Index, r.Name)
 		}
 	}
 	return out.Bytes(), assigned, nil
@@ -549,7 +549,7 @@ func buildExportedSave(data []byte, sec Section, newRaws [][]byte) ([]byte, []in
 // ゲームで正常表示される以上、元の番号を変えない方が安全）。
 func buildDeletedSave(data []byte, sec Section, sortedPos int) ([]byte, Record, error) {
 	if sortedPos < 0 || sortedPos >= len(sec.Records) {
-		return nil, Record{}, fmt.Errorf("設計図が見つかりませんでした")
+		return nil, Record{}, fmt.Errorf(tr("設計図が見つかりませんでした"))
 	}
 	removed := sec.Records[sortedPos]
 	var out bytes.Buffer
@@ -566,14 +566,14 @@ func buildDeletedSave(data []byte, sec Section, sortedPos int) ([]byte, Record, 
 	out.Write(data[sec.SectionEnd:])
 	check, diag, err := locateSectionDiag(out.Bytes())
 	if err != nil {
-		return nil, removed, fmt.Errorf("検証失敗: %w（%s）", err, diag)
+		return nil, removed, fmt.Errorf(tr("検証失敗: %w（%s）"), err, diag)
 	}
 	if len(check.Records) != len(expect) {
-		return nil, removed, fmt.Errorf("検証失敗: 件数不一致（期待%d件 実際%d件）", len(expect), len(check.Records))
+		return nil, removed, fmt.Errorf(tr("検証失敗: 件数不一致（期待%d件 実際%d件）"), len(expect), len(check.Records))
 	}
 	for i, r := range check.Records {
 		if r.Name != expect[i].Name || r.Index != expect[i].Index {
-			return nil, removed, fmt.Errorf("検証失敗: スロット%d「%s」が一致しません（実際 スロット%d「%s」）", expect[i].Index, expect[i].Name, r.Index, r.Name)
+			return nil, removed, fmt.Errorf(tr("検証失敗: スロット%d「%s」が一致しません（実際 スロット%d「%s」）"), expect[i].Index, expect[i].Name, r.Index, r.Name)
 		}
 	}
 	return out.Bytes(), removed, nil
@@ -591,7 +591,7 @@ func (l Library) exportToSave(savePath string, files []string) (backup string, e
 		return "", err
 	}
 	if len(sec.Records)+len(files) > maxActive {
-		err := fmt.Errorf("設計図スロットが足りません（セーブ内%d件＋書き戻し%d件、上限%d件）。先にあと%d件分削除してください", len(sec.Records), len(files), maxActive, len(sec.Records)+len(files)-maxActive)
+		err := fmt.Errorf(tr("設計図スロットが足りません（セーブ内%d件＋書き戻し%d件、上限%d件）。先にあと%d件分削除してください"), len(sec.Records), len(files), maxActive, len(sec.Records)+len(files)-maxActive)
 		logErrorf("設計図書き戻し: %v", err)
 		return "", err
 	}
@@ -669,47 +669,26 @@ func thumbnailPNG(rawRecord []byte) []byte {
 	return buf.Bytes()
 }
 
-// パーツ番号→名前。exe横の part_names.json で追加・修正できる。
-var builtinPartNames = map[string]string{
-	"BpHG_Lrw055": "4連装ビーム・キャノン（右）", "BpHG_Lrw055L": "4連装ビーム・キャノン（左）",
-	"BpHG_Crw022L": "シュピーゲルブレード（左）", "BpHG_Crw022": "シュピーゲルブレード（右）",
-	"BpHG_Crw019L": "ファイティングナックル（左）", "BpHG_Crw019": "ファイティングナックル（右）",
-	"BpHG_Lrw054L": "ミサイルランチャー（左）", "BpHG_Lrw054": "ミサイルランチャー（右）",
-	"HG_0001": "HG ガンダム（頭）", "HG_0002": "HG ガンダム（胴体）",
-	"HG_0004": "HG ガンダム（左腕）", "HG_0005": "HG ガンダム（脚）",
-	"HG_0006": "HG ガンダム（バックパック）",
-	"HG_8001": "HG ガンダム・エアリアル（頭）", "HG_8002": "HG ガンダム・エアリアル（胴体）",
-	"HG_8003": "HG ガンダム・エアリアル（右腕）", "HG_8004": "HG ガンダム・エアリアル（左腕）",
-	"HG_8005": "HG ガンダム・エアリアル（脚）", "HG_8006": "HG ガンダム・エアリアル（バックパック）",
-}
+// パーツ名は part_names.csv 参照のみ（v1.0.32で内蔵名を廃止）。
+// CSV新形式は3列「言語略称,ID,名前」（ja/en/zh-Hant）。
+// 旧2列「ID,名前」は ja として扱う。
 
 var partNames = loadPartNames()
 
 // 直近のCSV読込結果（UIに表示して、読めているか一目で分かるようにする）
 var csvLoadedFiles []string
 var csvLoadedCount int
+var csvLoadedCounts = map[string]int{}
 
-func loadPartNames() map[string]string {
+// loadPartNames は言語別（ja/en/zh-Hant）のID→名前マップを返す。
+// part_names.json は v1.0.32 で読み込みを廃止した（日本語内蔵名の
+// 復活防止。ファイル自体は削除しない）。
+func loadPartNames() map[string]map[string]string {
 	csvLoadedFiles = nil
 	csvLoadedCount = 0
-	m := map[string]string{}
-	for k, v := range builtinPartNames {
-		m[k] = v
-	}
+	csvLoadedCounts = map[string]int{langJA: 0, langEN: 0, langZHHant: 0}
+	m := map[string]map[string]string{langJA: {}, langEN: {}, langZHHant: {}}
 	if exe, err := os.Executable(); err == nil {
-		path := filepath.Join(filepath.Dir(exe), "part_names.json")
-		if data, err := os.ReadFile(path); err == nil {
-			var extra map[string]string
-			if json.Unmarshal(data, &extra) == nil {
-				for k, v := range extra {
-					m[k] = v
-				}
-			}
-		} else {
-			// 編集用サンプルを作成
-			sample, _ := json.MarshalIndent(builtinPartNames, "", "  ")
-			os.WriteFile(path, sample, 0o644)
-		}
 		// 外部CSV（ID,名前）も参照する。exe横とライブラリフォルダの両方を見る
 		csvPaths := []string{filepath.Join(filepath.Dir(exe), "part_names.csv")}
 		if csvFolder != "" {
@@ -743,13 +722,29 @@ func loadPartNames() map[string]string {
 				if len(row) < 2 {
 					continue
 				}
-				id := strings.TrimSpace(strings.TrimPrefix(row[0], "\ufeff"))
-				name := strings.TrimSpace(row[1])
-				if id == "" || name == "" || strings.EqualFold(id, "id") || strings.EqualFold(id, "code") {
+				lang, id, name := langJA, "", ""
+				if len(row) >= 3 {
+					// 新形式: 言語略称,ID,名前
+					lang = normalizeLang(strings.TrimSpace(strings.TrimPrefix(row[0], "\ufeff")))
+					id = strings.TrimSpace(row[1])
+					name = strings.TrimSpace(strings.Join(row[2:], ","))
+					if strings.EqualFold(id, "id") || strings.EqualFold(id, "code") {
+						continue
+					}
+				} else {
+					// 旧形式: ID,名前（jaとして扱う）
+					id = strings.TrimSpace(strings.TrimPrefix(row[0], "\ufeff"))
+					name = strings.TrimSpace(row[1])
+					if strings.EqualFold(id, "id") || strings.EqualFold(id, "code") {
+						continue
+					}
+				}
+				if id == "" || name == "" {
 					continue
 				}
-				m[id] = name
+				m[lang][id] = name
 				csvLoadedCount++
+				csvLoadedCounts[lang]++
 			}
 		}
 	}
@@ -780,7 +775,7 @@ func saveCSVFolder(folder string) error {
 }
 
 func partDisplayName(id string) string {
-	if name, ok := partNames[id]; ok {
+	if name, ok := partNameFor(id); ok {
 		return name + "（" + id + "）"
 	}
 	return id
@@ -820,7 +815,7 @@ type partBlock struct {
 }
 
 func partBlocks(raw []byte) []partBlock {
-	mainLabels := []string{"頭（HEAD）", "胴体（BODY）", "右腕（RIGHT ARM）", "左腕（LEFT ARM）", "脚（LEGS）", "バックパック（BACKPACK）"}
+	mainLabels := []string{tr("頭（HEAD）"), tr("胴体（BODY）"), tr("右腕（RIGHT ARM）"), tr("左腕（LEFT ARM）"), tr("脚（LEGS）"), tr("バックパック（BACKPACK）")}
 	var out []partBlock
 	mainCount := 0
 	weaponCount := map[string]int{}
@@ -839,11 +834,11 @@ func partBlocks(raw []byte) []partBlock {
 		}
 		b := partBlock{start: loc[0], end: len(raw), id: id, mainIdx: -1}
 		if isWeapon {
-			kind := "射撃武器"
+			kind := tr("射撃武器")
 			if strings.HasPrefix(id, "EqHG_Crw") {
-				kind = "近接武器"
+				kind = tr("近接武器")
 			} else if strings.HasPrefix(id, "EqHG_Shd") {
-				kind = "盾"
+				kind = tr("盾")
 			}
 			weaponCount[kind]++
 			b.tab = kind
@@ -855,7 +850,7 @@ func partBlocks(raw []byte) []partBlock {
 			}
 		} else {
 			b.mainIdx = mainCount
-			b.tab = []string{"頭", "胴体", "右腕", "左腕", "脚", "バックパック"}[mainCount]
+			b.tab = []string{tr("頭"), tr("胴体"), tr("右腕"), tr("左腕"), tr("脚"), tr("バックパック")}[mainCount]
 			b.editLabel = b.tab
 			b.label = mainLabels[mainCount] + " " + partDisplayName(id)
 			mainCount++
@@ -945,29 +940,19 @@ var attachCodeIDs = map[int]string{
 	41: "Backpack_1_C", 43: "Backpack_2_R", 44: "Backpack_2_L",
 }
 
-var builtinAttachNames = map[string]string{
-	"Head_1_C": "ヘッド1真中", "Head_2_R": "ヘッド2右", "Head_2_L": "ヘッド2左", "Head_3_C": "ヘッド3真中",
-	"Body_1_C": "ボディ1真中", "Body_2_R": "ボディ2右", "Body_2_L": "ボディ2左",
-	"Arm_1_R": "アーム1右", "Arm_1_L": "アーム1左", "Arm_2_R": "アーム2右", "Arm_2_L": "アーム2左",
-	"Arm_3_R": "アーム3右", "Arm_3_L": "アーム3左",
-	"Leg_1_C": "レッグ1真中", "Leg_2_R": "レッグ2右", "Leg_2_L": "レッグ2左",
-	"Leg_3_R": "レッグ3右", "Leg_3_L": "レッグ3左", "Leg_5_R": "レッグ5右", "Leg_5_L": "レッグ5左", "Leg_6_R": "レッグ6右", "Leg_6_L": "レッグ6左",
-	"Leg_7_R": "レッグ7右", "Leg_7_L": "レッグ7左",
-	"Backpack_1_C": "バックパック1中央", "Backpack_2_R": "バックパック2右", "Backpack_2_L": "バックパック2左",
-}
-
 func attachName(code int) string {
-	if name, ok := partNames[fmt.Sprintf("ATTACH_%d", code)]; ok {
+	if name, ok := partNameFor(fmt.Sprintf("ATTACH_%d", code)); ok {
 		return name
 	}
 	if id, ok := attachCodeIDs[code]; ok {
-		// CSVに位置ID（Head_1_C等）で登録があればそれを優先
-		if name, ok := partNames[id]; ok {
+		// CSVに位置ID（Head_1_C等）で登録があればそれを使う。
+		// 内蔵名は v1.0.32 で廃止。行がなければ位置IDを表示する。
+		if name, ok := partNameFor(id); ok {
 			return name
 		}
-		return builtinAttachNames[id]
+		return id
 	}
-	return fmt.Sprintf("位置コード%d", code)
+	return fmt.Sprintf(tr("位置コード%d"), code)
 }
 
 func extractDetail(raw []byte) (parts, mats, colors, paint, partPaint []string) {
@@ -980,7 +965,7 @@ func extractDetail(raw []byte) (parts, mats, colors, paint, partPaint []string) 
 		disp := partDisplayName(bp.id)
 		off := bp.start + 1575 + len(bp.id)
 		if off+29 <= len(raw) {
-			disp += "（装着位置: " + attachName(int(raw[off])) + "）"
+			disp += tr("（装着位置: ") + attachName(int(raw[off])) + "）"
 			// 装着位置バイト直後に7 floats: 位置XYZ, 回転Z/Y/X, スケール
 			f := func(i int) float64 {
 				return float64(math.Float32frombits(binary.LittleEndian.Uint32(raw[off+1+i*4:])))
@@ -991,7 +976,7 @@ func extractDetail(raw []byte) (parts, mats, colors, paint, partPaint []string) 
 			if f(6) > 0 {
 				sc = interpInverse(bpScalePoints, f(6))
 			}
-			disp += fmt.Sprintf(" 位置 X%+.0f Y%+.0f Z%+.0f／回転 X%+.0f Y%+.0f Z%+.0f／スケール%+.0f", px, py, pz, rx, ry, rz, sc)
+			disp += fmt.Sprintf(tr(" 位置 X%+.0f Y%+.0f Z%+.0f／回転 X%+.0f Y%+.0f Z%+.0f／スケール%+.0f"), px, py, pz, rx, ry, rz, sc)
 		}
 		parts = append(parts, disp)
 	}
@@ -1033,7 +1018,7 @@ func extractDetail(raw []byte) (parts, mats, colors, paint, partPaint []string) 
 		if rough < 0 || rough > 1 || metal < 0 || metal > 1 {
 			continue
 		}
-		entry := fmt.Sprintf("#%02X%02X%02X メタリック%d ラフネス%d",
+		entry := fmt.Sprintf(tr("#%02X%02X%02X メタリック%d ラフネス%d"),
 			raw[i], raw[i+1], raw[i+2], int(metal*100+0.5), int(rough*100+0.5))
 		counts[entry]++
 		if !seen[entry] {
@@ -1175,10 +1160,10 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.31"
+const appVersion = "v1.0.32"
 
 const indexHTML = `<!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8">
+<html lang="__LANG__"><head><meta charset="utf-8">
 <title>ガンブレ4 設計図ライブラリ</title>
 <style>
 body{font-family:"Segoe UI","Yu Gothic UI",sans-serif;background:#10141c;color:#e8ecf4;margin:16px}
@@ -1229,7 +1214,7 @@ body.listView .card img{width:150px;height:35px}
 select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;border-radius:4px}
 .modal .box.wide{max-width:880px}
 </style></head><body>
-<div id="version">バージョン __VERSION__<br><label><input type="checkbox" id="detailToggle" onchange="toggleDetail()"> もっと詳しく表示する</label></div>
+<div id="version">バージョン __VERSION__<br><label>言語 / Language: <select id="langSelect" onchange="setLanguage(this.value)"><option value="ja">日本語</option><option value="en">English</option><option value="zh-Hant">繁體中文</option></select></label><br><label><input type="checkbox" id="detailToggle" onchange="toggleDetail()"> もっと詳しく表示する</label></div>
 <h1>ガンブレ4 設計図ライブラリ</h1>
 <div>セーブ: <input type="text" id="savePath">
 <button onclick="document.getElementById('saveFile').click()">参照…</button>
@@ -1268,6 +1253,27 @@ select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;bor
 <div class="modal" id="modal" onclick="if(event.target===this)this.style.display='none'">
 <div class="box" id="modalBox"></div></div>
 <script>
+// v1.0.32 多言語対応: 辞書はサーバーから注入（日本語原文→訳文）。
+const I18N=__I18N_JSON__;
+const LANG='__LANG__';
+function t(s){return I18N[s]||s;}
+async function setLanguage(lang){
+  try{await fetch('/api/language',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({language:lang})});}catch(e){}
+  location.reload();
+}
+function applyStaticI18n(){
+  document.title=t(document.title);
+  const sel=document.getElementById('langSelect'); if(sel)sel.value=LANG;
+  if(LANG==='ja')return;
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
+  for(const n of nodes){
+    const raw=n.nodeValue, trimmed=raw.trim();
+    if(trimmed && I18N[trimmed]) n.nodeValue=raw.replace(trimmed,I18N[trimmed]);
+  }
+  document.querySelectorAll('[placeholder]').forEach(el=>{el.placeholder=t(el.placeholder);});
+  document.querySelectorAll('[title]').forEach(el=>{el.title=t(el.title);});
+}
 let entries=[], saveList=[], selected=new Set();
 let selSaveBP=new Set(), selLibBP=new Set(), selSaveDio=new Set(), selLibDio=new Set();
 // 「まとめて選択」モード（v1.0.20でセクション単位に変更）。
@@ -1289,7 +1295,7 @@ function applySaveGuard(){
   const warn=document.getElementById('gameWarn');
   if(warn){
     warn.style.display=saveWriteBlocked?'':'none';
-    warn.textContent=saveWriteBlocked?('⚠ '+saveWriteReason+'（ライブラリの操作・詳細表示・シェア文字列はそのまま使えます）'):'';
+    warn.textContent=saveWriteBlocked?('⚠ '+saveWriteReason+t('（ライブラリの操作・詳細表示・シェア文字列はそのまま使えます）')):'';
   }
   document.querySelectorAll('button.saveWrite').forEach(b=>{
     b.disabled=saveWriteBlocked;
@@ -1319,14 +1325,14 @@ function applyBulkMode(){
     const btn=document.getElementById('bulkToggle-'+sec);
     if(btn){
       btn.classList.toggle('active',mode);
-      btn.textContent=mode?'まとめて選択中（押すと終了）':'まとめて選択';
+      btn.textContent=mode?t('まとめて選択中（押すと終了）'):t('まとめて選択');
     }
     const clear=document.getElementById('bulkClear-'+sec);
     if(clear)clear.style.display=(mode&&set.size)?'':'none';
     const st=document.getElementById('bulkStatus-'+sec);
     if(st)st.textContent=mode
-      ?('選択モード: カード全体を押して選択／解除できます（選択中 '+set.size+'件）')
-      :(set.size?('選択中 '+set.size+'件（「まとめて選択」で変更できます）'):'');
+      ?(t('選択モード: カード全体を押して選択／解除できます（選択中 ')+set.size+t('件）'))
+      :(set.size?(t('選択中 ')+set.size+t('件（「まとめて選択」で変更できます）')):'');
     document.querySelectorAll('.bulkOp[data-section="'+sec+'"]').forEach(b=>{
       b.disabled=!(mode&&set.size>0)||(saveWriteBlocked&&b.dataset.savewrite==='1');
       if(b.dataset.savewrite==='1')b.title=saveWriteBlocked?saveWriteReason:'';
@@ -1389,29 +1395,29 @@ async function pickCSV(input){
   const r=await fetch('/api/upload-csv?name='+encodeURIComponent(f.name),
     {method:'POST',body:buf});
   const d=await r.json();
-  if(d.error){alert('エラー: '+d.error);return;}
+  if(d.error){alert(t('エラー: ')+d.error);return;}
   document.getElementById('csvFolder').value=d.csvFolder;
   refresh();
 }
 async function applyCSVFolder(){
   const folder=document.getElementById('csvFolder').value;
   const r=await post('/api/csv-folder',{folder});
-  if(r.error){alert('エラー: '+r.error);return;}
+  if(r.error){alert(t('エラー: ')+r.error);return;}
   refresh();
 }
 async function refresh(){
   const r=await fetch('/api/entries'); const d=await r.json();
   entries=d.entries; document.getElementById('savePath').value=d.savePath;
   saveWriteBlocked=!!d.saveWriteBlocked; saveWriteReason=d.saveWriteReason||'';
-  document.getElementById('useSaveBP').textContent='（使用量 '+(d.saveEntries||[]).length+' / 50）';
-  document.getElementById('useLibBP').textContent='（ライブラリ内 '+entries.length+'件）';
-  window.saveDioCount=(d.dioramas||[]).length; document.getElementById('useSaveDio').textContent='（使用量 '+(d.dioramas||[]).length+' / 10）';
-  document.getElementById('useLibDio').textContent='（ライブラリ内 '+(d.libDioramas||[]).length+'件）';
-  document.getElementById('libpath').textContent='ライブラリ保存場所: '+d.libraryPath;
+  document.getElementById('useSaveBP').textContent=t('（使用量 ')+(d.saveEntries||[]).length+' / 50）';
+  document.getElementById('useLibBP').textContent=t('（ライブラリ内 ')+entries.length+t('件）');
+  window.saveDioCount=(d.dioramas||[]).length; document.getElementById('useSaveDio').textContent=t('（使用量 ')+(d.dioramas||[]).length+' / 10）';
+  document.getElementById('useLibDio').textContent=t('（ライブラリ内 ')+(d.libDioramas||[]).length+t('件）');
+  document.getElementById('libpath').textContent=t('ライブラリ保存場所: ')+d.libraryPath;
   document.getElementById('csvFolder').value=d.csvFolder||'';
   document.getElementById('csvstatus').textContent=(d.csvFiles&&d.csvFiles.length)
-    ?('CSV読込中: '+d.csvCount+'件（'+d.csvFiles.join(' / ')+'）')
-    :'CSV未読込: part_names.csv が見つかりません（IDのまま表示されます）';
+    ?(t('CSV読込中: ')+d.csvCount+t('件（')+'ja:'+((d.csvCounts||{}).ja||0)+' en:'+((d.csvCounts||{}).en||0)+' zh-Hant:'+((d.csvCounts||{})['zh-Hant']||0)+' / '+d.csvFiles.join(' / ')+'）')
+    :t('CSV未読込: part_names.csv が見つかりません（IDのまま表示されます）');
   saveList=d.saveEntries||[];
   // 陳腐化した一括選択を描画前に剪定する。Set自体は差し替えず
   // 中身だけ消す（差し替えると描画済みカードと参照がずれる）。
@@ -1424,17 +1430,17 @@ async function refresh(){
   const dio=document.getElementById('dioramas'); dio.innerHTML=''; const sdio=document.getElementById('saveDioramas'); sdio.innerHTML=''; renderSave(saveList);
   for(const item of (d.libDioramas||[])){
     const name=item.file||item; const div=document.createElement('div'); div.className='card';
-    div.innerHTML='<label><input type="checkbox" class="chk"> 選択</label>'+(item.thumb?'<img src="'+item.thumb+'">':'')+'<div class="name">'+esc(item.name||name)+'</div><div class="date">'+(item.saved||'')+'<br>'+name+'</div><button class="write saveWrite">セーブへ書き戻す</button><button class="del">削除</button>';
-    div.querySelector('.del').onclick=async()=>{if(!confirm('ジオラマ「'+(item.name||name)+'」をライブラリから削除しますか？\n（セーブ内のジオラマは消えません）'))return;const r=await post('/api/diorama-delete',{file:name});if(r.error)alert('エラー: '+r.error);refresh();};
-    div.querySelector('.write').onclick=async()=>{if(!confirm(name+' をセーブ内の空きスロットに追加します。元のセーブは自動バックアップされます。ゲームは終了していますか？'))return;const r=await post('/api/diorama-import',{file:name});alert(r.error?('エラー: '+r.error):('書き戻し完了\nバックアップ: '+r.backup));refresh();};
+    div.innerHTML=t('<label><input type="checkbox" class="chk"> 選択</label>')+(item.thumb?'<img src="'+item.thumb+'">':'')+'<div class="name">'+esc(item.name||name)+'</div><div class="date">'+(item.saved||'')+'<br>'+name+t('</div><button class="write saveWrite">セーブへ書き戻す</button><button class="del">削除</button>');
+    div.querySelector('.del').onclick=async()=>{if(!confirm(t('ジオラマ「')+(item.name||name)+t('」をライブラリから削除しますか？\n（セーブ内のジオラマは消えません）')))return;const r=await post('/api/diorama-delete',{file:name});if(r.error)alert(t('エラー: ')+r.error);refresh();};
+    div.querySelector('.write').onclick=async()=>{if(!confirm(name+t(' をセーブ内の空きスロットに追加します。元のセーブは自動バックアップされます。ゲームは終了していますか？')))return;const r=await post('/api/diorama-import',{file:name});alert(r.error?(t('エラー: ')+r.error):(t('書き戻し完了\nバックアップ: ')+r.backup));refresh();};
     div.dataset.search=(item.name||'')+' '+name; makeSelectable(div,'libDio',selLibDio,name);
     dio.appendChild(div);
   }
   for(const x of (d.dioramas||[])){
     const div=document.createElement('div'); div.className='card';
-    div.innerHTML='<label><input type="checkbox" class="chk"> 選択</label>'+(x.thumb?'<img src="'+x.thumb+'">':'')+'<div class="name">'+esc(x.name||('ジオラマ '+(x.index+1)))+'</div><div class="date">'+x.saved+'<br>'+x.bg+'</div><button class="saveLib">ライブラリに保存</button><button class="delSave saveWrite">削除</button>';
-    div.querySelector('.saveLib').onclick=async()=>{const r=await post('/api/diorama-export',{index:x.index});alert(r.error?('エラー: '+r.error):('保存しました: '+r.file));refresh();};
-    div.querySelector('.delSave').onclick=async()=>{if(!confirm('ジオラマ「'+(x.name||('ジオラマ '+(x.index+1)))+'」をセーブデータから削除しますか？\n元のセーブは自動バックアップされます。ゲームは終了していますか？'))return;const r=await post('/api/delete-save-diorama',{index:x.index});alert(r.error?('エラー: '+r.error):('削除完了\nバックアップ: '+r.backup));refresh();};
+    div.innerHTML=t('<label><input type="checkbox" class="chk"> 選択</label>')+(x.thumb?'<img src="'+x.thumb+'">':'')+'<div class="name">'+esc(x.name||(t('ジオラマ ')+(x.index+1)))+'</div><div class="date">'+x.saved+'<br>'+x.bg+t('</div><button class="saveLib">ライブラリに保存</button><button class="delSave saveWrite">削除</button>');
+    div.querySelector('.saveLib').onclick=async()=>{const r=await post('/api/diorama-export',{index:x.index});alert(r.error?(t('エラー: ')+r.error):(t('保存しました: ')+r.file));refresh();};
+    div.querySelector('.delSave').onclick=async()=>{if(!confirm(t('ジオラマ「')+(x.name||(t('ジオラマ ')+(x.index+1)))+t('」をセーブデータから削除しますか？\n元のセーブは自動バックアップされます。ゲームは終了していますか？')))return;const r=await post('/api/delete-save-diorama',{index:x.index});alert(r.error?(t('エラー: ')+r.error):(t('削除完了\nバックアップ: ')+r.backup));refresh();};
     div.dataset.search=(x.name||'')+' '+(x.bg||''); makeSelectable(div,'saveDio',selSaveDio,x.index);
     sdio.appendChild(div);
   }
@@ -1445,18 +1451,18 @@ async function refresh(){
 }
 function renderCurrent(e){
   const g=document.getElementById('currentGrid'); g.innerHTML='';
-  if(!e){g.innerHTML='<div class="note">現在の機体データが読み取れませんでした。</div>';return;}
+  if(!e){g.innerHTML=t('<div class="note">現在の機体データが読み取れませんでした。</div>');return;}
   const div=document.createElement('div'); div.className='card';
   const detail=document.getElementById('detailToggle').checked;
-  div.innerHTML=(e.thumb?'<img src="'+e.thumb+'">':'')+'<div class="name"></div><div class="date">'+esc(e.saved||'')+'</div>'+'<button class="detail detailBtn">詳細</button>'+'<button class="saveLib">ライブラリに保存</button><button class="share">シェア文字列</button>';
+  div.innerHTML=(e.thumb?'<img src="'+e.thumb+'">':'')+'<div class="name"></div><div class="date">'+esc(e.saved||'')+'</div>'+t('<button class="detail detailBtn">詳細</button>')+t('<button class="saveLib">ライブラリに保存</button><button class="share">シェア文字列</button>');
   div.querySelector('.name').textContent=e.name;
   const db=div.querySelector('.detail'); if(db)db.onclick=ev=>{ev.stopPropagation();showDetail(e);};
   div.querySelector('.share').onclick=async()=>{const r=await post('/api/share-export',{current:true});showShare(r);};
   div.querySelector('.saveLib').onclick=async()=>{
-    const name=prompt('ライブラリに保存する設計図名',e.name);
+    const name=prompt(t('ライブラリに保存する設計図名'),e.name);
     if(name===null)return;
     const r=await post('/api/current-save',{name});
-    alert(r.error?('エラー: '+r.error):('ライブラリに保存しました: '+r.name));
+    alert(r.error?(t('エラー: ')+r.error):(t('ライブラリに保存しました: ')+r.name));
     refresh();
   };
   div.dataset.search=e.name+' '+((e.parts||[]).join(' '));
@@ -1467,11 +1473,11 @@ function renderSave(list){
   list.forEach((e,idx)=>{
     const div=document.createElement('div'); div.className='card';
     const detail=document.getElementById('detailToggle').checked;
-    div.innerHTML='<label><input type="checkbox" class="chk"> 選択</label>'+(e.thumb?'<img src="'+e.thumb+'">':'')+'<div class="name"></div><div class="date">'+e.saved+'</div>'+'<button class="detail detailBtn">詳細</button>'+'<button class="saveLib">ライブラリに保存</button><button class="share">シェア文字列</button><button class="delSave saveWrite">削除</button>';
+    div.innerHTML=t('<label><input type="checkbox" class="chk"> 選択</label>')+(e.thumb?'<img src="'+e.thumb+'">':'')+'<div class="name"></div><div class="date">'+e.saved+'</div>'+t('<button class="detail detailBtn">詳細</button>')+t('<button class="saveLib">ライブラリに保存</button><button class="share">シェア文字列</button><button class="delSave saveWrite">削除</button>');
     const db=div.querySelector('.detail'); if(db)db.onclick=ev=>{ev.stopPropagation();showDetail(e);};
     div.querySelector('.share').onclick=async()=>{const r=await post('/api/share-export',{index:idx});showShare(r);};
-    div.querySelector('.saveLib').onclick=async()=>{const r=await post('/api/import-one',{index:idx});alert(r.error?('エラー: '+r.error):('ライブラリに保存しました: '+r.name));refresh();};
-    div.querySelector('.delSave').onclick=async()=>{if(!confirm('設計図「'+e.name+'」をセーブデータから削除しますか？\n元のセーブは自動バックアップされます。ゲームは終了していますか？'))return;const r=await post('/api/delete-save-blueprint',{index:idx});alert(r.error?('エラー: '+r.error):('削除完了\nバックアップ: '+r.backup));refresh();};
+    div.querySelector('.saveLib').onclick=async()=>{const r=await post('/api/import-one',{index:idx});alert(r.error?(t('エラー: ')+r.error):(t('ライブラリに保存しました: ')+r.name));refresh();};
+    div.querySelector('.delSave').onclick=async()=>{if(!confirm(t('設計図「')+e.name+t('」をセーブデータから削除しますか？\n元のセーブは自動バックアップされます。ゲームは終了していますか？')))return;const r=await post('/api/delete-save-blueprint',{index:idx});alert(r.error?(t('エラー: ')+r.error):(t('削除完了\nバックアップ: ')+r.backup));refresh();};
     div.dataset.search=e.name+' '+((e.parts||[]).join(' ')); makeSelectable(div,'saveBP',selSaveBP,idx);
     div.querySelector('.name').textContent=e.name;
     g.appendChild(div);
@@ -1483,28 +1489,28 @@ function render(){
     const div=document.createElement('div');
     div.className='card';
         const detail=document.getElementById('detailToggle').checked;
-    div.innerHTML='<label><input type="checkbox" class="chk"> 選択</label>'+(e.thumb?'<img src="'+e.thumb+'">':'')+
+    div.innerHTML=t('<label><input type="checkbox" class="chk"> 選択</label>')+(e.thumb?'<img src="'+e.thumb+'">':'')+
       '<div class="name"></div><div class="date">'+e.saved+'</div>'+
-      '<button class="detail detailBtn">詳細・編集</button>'+'<button class="dup">複製</button><button class="share">シェア文字列</button><button class="write saveWrite">セーブへ書き戻す</button><button class="del">削除</button>';
+      t('<button class="detail detailBtn">詳細・編集</button>')+t('<button class="dup">複製</button><button class="share">シェア文字列</button><button class="write saveWrite">セーブへ書き戻す</button><button class="del">削除</button>');
     div.querySelector('.del').onclick=async ev=>{ev.stopPropagation();
-      if(!confirm('設計図「'+e.name+'」をライブラリから削除しますか？\n（セーブ内の設計図は消えません）'))return;
+      if(!confirm(t('設計図「')+e.name+t('」をライブラリから削除しますか？\n（セーブ内の設計図は消えません）')))return;
       const d=await post('/api/delete',{file:e.file});
-      if(d.error)alert('エラー: '+d.error); refresh();};
+      if(d.error)alert(t('エラー: ')+d.error); refresh();};
     const db=div.querySelector('.detail'); if(db)db.onclick=ev=>{ev.stopPropagation();showDetail(e,true);};
     div.querySelector('.dup').onclick=async ev=>{ev.stopPropagation();
       const d=await post('/api/duplicate',{file:e.file});
-      alert(d.error?('エラー: '+d.error):('複製しました: '+d.name)); refresh();};
+      alert(d.error?(t('エラー: ')+d.error):(t('複製しました: ')+d.name)); refresh();};
     div.querySelector('.share').onclick=async ev=>{ev.stopPropagation();const r=await post('/api/share-export',{file:e.file});showShare(r);};
     div.querySelector('.write').onclick=async ev=>{ev.stopPropagation();
-      if(!confirm('設計図「'+e.name+'」をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？'))return;
+      if(!confirm(t('設計図「')+e.name+t('」をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？')))return;
       const d=await post('/api/export',{savePath:document.getElementById('savePath').value,files:[e.file]});
-      alert(d.error?('エラー: '+d.error):('書き戻し完了\nバックアップ: '+d.backup)); refresh();};
+      alert(d.error?(t('エラー: ')+d.error):(t('書き戻し完了\nバックアップ: ')+d.backup)); refresh();};
     div.dataset.search=e.name+' '+((e.parts||[]).join(' ')); makeSelectable(div,'libBP',selLibBP,e.file);
     div.querySelector('.name').textContent=e.name;
     g.appendChild(div);
   }
   document.getElementById('status').textContent=
-    'ライブラリ '+entries.length+'件（セーブ内上限50件）';
+    t('ライブラリ ')+entries.length+t('件（セーブ内上限50件）');
 }
 async function post(path,body){
   const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -1513,53 +1519,53 @@ async function post(path,body){
 }
 async function bulkSaveBP(mode){
   const idx=[...selSaveBP].sort((a,b)=>b-a);
-  if(!idx.length){alert('チェックしてください');return;}
-  if(mode==='del'&&!confirm('チェックした'+idx.length+'件の設計図をセーブデータからまとめて削除しますか？\n元のセーブは自動バックアップされます。'))return;
-  for(const i of idx){const r=await post(mode==='del'?'/api/delete-save-blueprint':'/api/import-one',{index:i});if(r.error){alert('エラー: '+r.error);break;}}
+  if(!idx.length){alert(t('チェックしてください'));return;}
+  if(mode==='del'&&!confirm(t('チェックした')+idx.length+t('件の設計図をセーブデータからまとめて削除しますか？\n元のセーブは自動バックアップされます。')))return;
+  for(const i of idx){const r=await post(mode==='del'?'/api/delete-save-blueprint':'/api/import-one',{index:i});if(r.error){alert(t('エラー: ')+r.error);break;}}
   selSaveBP.clear(); refresh();
 }
 async function bulkLibBP(mode){
   const files=[...selLibBP];
-  if(!files.length){alert('チェックしてください');return;}
+  if(!files.length){alert(t('チェックしてください'));return;}
   if(mode==='write'){
-    if(!confirm('チェックした'+files.length+'件の設計図をセーブ内の空きスロットにまとめて追加しますか？\n元のセーブは自動バックアップされます。'))return;
+    if(!confirm(t('チェックした')+files.length+t('件の設計図をセーブ内の空きスロットにまとめて追加しますか？\n元のセーブは自動バックアップされます。')))return;
     const d=await post('/api/export',{savePath:document.getElementById('savePath').value,files});
-    alert(d.error?('エラー: '+d.error):('書き戻し完了\nバックアップ: '+d.backup));
+    alert(d.error?(t('エラー: ')+d.error):(t('書き戻し完了\nバックアップ: ')+d.backup));
   }else{
-    if(!confirm('チェックした'+files.length+'件の設計図をライブラリからまとめて削除しますか？'))return;
-    const r=await post('/api/delete-bulk',{files});if(r.error)alert('エラー: '+r.error);
+    if(!confirm(t('チェックした')+files.length+t('件の設計図をライブラリからまとめて削除しますか？')))return;
+    const r=await post('/api/delete-bulk',{files});if(r.error)alert(t('エラー: ')+r.error);
   }
   selLibBP.clear(); refresh();
 }
 async function bulkSaveDio(mode){
   const idx=[...selSaveDio].sort((a,b)=>b-a);
-  if(!idx.length){alert('チェックしてください');return;}
-  if(mode==='del'&&!confirm('チェックした'+idx.length+'件のジオラマをセーブデータからまとめて削除しますか？\n元のセーブは自動バックアップされます。'))return;
-  for(const i of idx){const r=await post(mode==='del'?'/api/delete-save-diorama':'/api/diorama-export',{index:i});if(r.error){alert('エラー: '+r.error);break;}}
+  if(!idx.length){alert(t('チェックしてください'));return;}
+  if(mode==='del'&&!confirm(t('チェックした')+idx.length+t('件のジオラマをセーブデータからまとめて削除しますか？\n元のセーブは自動バックアップされます。')))return;
+  for(const i of idx){const r=await post(mode==='del'?'/api/delete-save-diorama':'/api/diorama-export',{index:i});if(r.error){alert(t('エラー: ')+r.error);break;}}
   selSaveDio.clear(); refresh();
 }
 async function bulkLibDio(mode){
   const files=[...selLibDio];
-  if(!files.length){alert('チェックしてください');return;}
-  if(mode==='write'&&(window.saveDioCount||0)+files.length>10){alert('ジオラマスロットが足りません（セーブ内'+window.saveDioCount+'件＋書き戻し'+files.length+'件、上限10件）。先にあと'+((window.saveDioCount||0)+files.length-10)+'件分削除してください');return;}
-  if(mode==='write'&&!confirm('チェックした'+files.length+'件のジオラマをセーブ内の空きスロットにまとめて追加しますか？\n元のセーブは自動バックアップされます。'))return;
-  if(mode==='del'&&!confirm('チェックした'+files.length+'件のジオラマをライブラリからまとめて削除しますか？'))return;
-  if(mode==='write'){for(const f of files){const r=await post('/api/diorama-import',{file:f});if(r.error){alert('エラー: '+r.error);break;}}}
-  else{const r=await post('/api/delete-bulk',{files});if(r.error)alert('エラー: '+r.error);}
+  if(!files.length){alert(t('チェックしてください'));return;}
+  if(mode==='write'&&(window.saveDioCount||0)+files.length>10){alert(t('ジオラマスロットが足りません（セーブ内')+window.saveDioCount+t('件＋書き戻し')+files.length+t('件、上限10件）。先にあと')+((window.saveDioCount||0)+files.length-10)+t('件分削除してください'));return;}
+  if(mode==='write'&&!confirm(t('チェックした')+files.length+t('件のジオラマをセーブ内の空きスロットにまとめて追加しますか？\n元のセーブは自動バックアップされます。')))return;
+  if(mode==='del'&&!confirm(t('チェックした')+files.length+t('件のジオラマをライブラリからまとめて削除しますか？')))return;
+  if(mode==='write'){for(const f of files){const r=await post('/api/diorama-import',{file:f});if(r.error){alert(t('エラー: ')+r.error);break;}}}
+  else{const r=await post('/api/delete-bulk',{files});if(r.error)alert(t('エラー: ')+r.error);}
   selLibDio.clear(); refresh();
 }
 async function doImport(){
   const d=await post('/api/import',{savePath:document.getElementById('savePath').value});
-  alert(d.error?('エラー: '+d.error):('取り込み完了: 新規 '+(d.added||[]).length+'件、重複スキップ '+(d.skipped||[]).length+'件'));
+  alert(d.error?(t('エラー: ')+d.error):(t('取り込み完了: 新規 ')+(d.added||[]).length+t('件、重複スキップ ')+(d.skipped||[]).length+t('件')));
   refresh();
 }
 async function doExport(){
-  if(selected.size===0){alert('書き戻す設計図を選択してください');return;}
-  if(selected.size>50){alert('選択は最大50件までです（現在'+selected.size+'件）');return;}
-  if(!confirm('選択した'+selected.size+'件をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？'))return;
+  if(selected.size===0){alert(t('書き戻す設計図を選択してください'));return;}
+  if(selected.size>50){alert(t('選択は最大50件までです（現在')+selected.size+t('件）'));return;}
+  if(!confirm(t('選択した')+selected.size+t('件をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？')))return;
   const files=entries.filter(e=>selected.has(e.file)).map(e=>e.file);
   const d=await post('/api/export',{savePath:document.getElementById('savePath').value,files});
-  alert(d.error?('エラー: '+d.error):('書き戻し完了\nバックアップ: '+d.backup));
+  alert(d.error?(t('エラー: ')+d.error):(t('書き戻し完了\nバックアップ: ')+d.backup));
   refresh();
 }
 async function pickSave(input){
@@ -1568,9 +1574,9 @@ async function pickSave(input){
   const r=await fetch('/api/upload-save?name='+encodeURIComponent(f.name),
     {method:'POST',body:buf});
   const d=await r.json();
-  if(d.error){alert('エラー: '+d.error);return;}
+  if(d.error){alert(t('エラー: ')+d.error);return;}
   document.getElementById('savePath').value=d.savePath;
-  alert('セーブを選択しました: '+f.name+'\n「セーブから取り込む」で設計図を取り込めます。');
+  alert(t('セーブを選択しました: ')+f.name+t('\n「セーブから取り込む」で設計図を取り込めます。'));
 }
 function sgn(n){return (n>0?'+':'')+n;}
 function mainScaleGame(internal){const pts=[[-100,0.85],[-50,0.925],[0,1.0],[50,1.078],[100,1.156]];
@@ -1579,27 +1585,27 @@ function mainScaleGame(internal){const pts=[[-100,0.85],[-50,0.925],[0,1.0],[50,
   return pts[pts.length-1][0];}
 function esc(t){const d=document.createElement('div');d.textContent=t;return d.innerHTML;}
 function partTabOf(label){
-  if(label.startsWith('頭'))return '頭';
-  if(label.startsWith('胴体'))return '胴体';
-  if(label.startsWith('右腕'))return '右腕';
-  if(label.startsWith('左腕'))return '左腕';
-  if(label.startsWith('脚'))return '脚';
-  if(label.startsWith('バックパック'))return 'バックパック';
-  if(label.startsWith('射撃武器'))return '射撃武器';
-  if(label.startsWith('近接武器'))return '近接武器';
-  if(label.startsWith('盾'))return '盾';
+  if(label.startsWith(t('頭')))return t('頭');
+  if(label.startsWith(t('胴体')))return t('胴体');
+  if(label.startsWith(t('右腕')))return t('右腕');
+  if(label.startsWith(t('左腕')))return t('左腕');
+  if(label.startsWith(t('脚')))return t('脚');
+  if(label.startsWith(t('バックパック')))return t('バックパック');
+  if(label.startsWith(t('射撃武器')))return t('射撃武器');
+  if(label.startsWith(t('近接武器')))return t('近接武器');
+  if(label.startsWith(t('盾')))return t('盾');
   if(label.includes('BpHG_'))return bpTabOf(label);
-  return 'その他';
+  return t('その他');
 }
 let bpTabMap={};
 function bpTabOf(label){
   const m=label.match(/BpHG_[A-Za-z0-9_]+/);
   if(m && bpTabMap[m[0]])return bpTabMap[m[0]];
-  return 'ビルダーズパーツ';
+  return t('ビルダーズパーツ');
 }
 function showDetail(e,isLib){
   const detail=document.getElementById('detailToggle').checked;
-  const backpackOff=(e.flags||'').includes('バックパックVISIBILITY: OFF');
+  const backpackOff=(e.flags||'').includes('VISIBILITY: OFF');
   // ビルダーズパーツごとのタブ名（装着順にBP1, BP2, ...。
   // 同一IDのBPが複数あっても出現ごとにタブを作る）
   bpTabMap={};
@@ -1609,87 +1615,87 @@ function showDetail(e,isLib){
     const tab='BP'+(bpTabs.length+1)+' '+name;
     bpTabs.push(tab);
   });
-  const tabOrder=['頭','胴体','右腕','左腕','脚','バックパック','射撃武器','近接武器','盾',...bpTabs,'ビルダーズパーツ','その他'];
+  const tabOrder=[t('頭'),t('胴体'),t('右腕'),t('左腕'),t('脚'),t('バックパック'),t('射撃武器'),t('近接武器'),t('盾'),...bpTabs,t('ビルダーズパーツ'),t('その他')];
   const tabs={}; tabOrder.forEach(t=>tabs[t]='');
   const addTo=(tab,html)=>{if(!(tab in tabs))tabs[tab]='';tabs[tab]+=html;};
   // パーツごとのペイント表示
   for(const p of (detail?(e.partPaint||[]):[])){
     const f=p.split('|');
-    if(backpackOff && f[0].startsWith('バックパック'))continue;
+    if(backpackOff && f[0].startsWith(t('バックパック')))continue;
     let h='<div class="paintrow"><b>'+esc(f[0])+'</b>';
-    if(f.length>6 && f[6]) h+='<br><span class="swatch" style="background:'+f[6]+'"></span>グロー色 '+f[6]+
-      ' ／ 金属感 '+f[7]+' ／ 表面の粗さ '+f[8]+' ／ エミッシブパワー'+f[9];
+    if(f.length>6 && f[6]) h+='<br><span class="swatch" style="background:'+f[6]+t('"></span>グロー色 ')+f[6]+
+      t(' ／ 金属感 ')+f[7]+t(' ／ 表面の粗さ ')+f[8]+t(' ／ エミッシブパワー')+f[9];
     const slots=(f[10]||'').split(';').filter(x=>x);
     slots.forEach((sl,idx)=>{const v=sl.split(',');
-      h+='<br>色分け'+(idx+1)+': <span class="swatch" style="background:'+v[0]+'"></span>'+v[0]+
-      ' ／ 金属感 '+v[1]+' ／ 表面の粗さ '+v[2]+
-      ' ／ パネルライン <span class="swatch" style="background:'+v[3]+'"></span>'+v[3]+' 濃度 '+v[4];});
+      h+=t('<br>色分け')+(idx+1)+': <span class="swatch" style="background:'+v[0]+'"></span>'+v[0]+
+      t(' ／ 金属感 ')+v[1]+t(' ／ 表面の粗さ ')+v[2]+
+      t(' ／ パネルライン <span class="swatch" style="background:')+v[3]+'"></span>'+v[3]+t(' 濃度 ')+v[4];});
     (f[11]||'').split('^').forEach((patStr,si)=>{
       const pat=patStr.split('~');
       if(!pat[0])return;
-      const t=pat[0].split(';');
-      h+='<br>色分け'+(si+1)+'のパターン: '+esc(t[0])+' ／ アングル '+t[1]+' ／ ノーマル強度 '+t[2]+
-      ' ／ 位置X '+t[3]+' ／ 位置Y '+t[4]+' ／ タイリングX'+t[5]+' ／ タイリングY'+t[6];
+      const patParts=pat[0].split(';');
+      h+=t('<br>色分け')+(si+1)+t('のパターン: ')+esc(patParts[0])+t(' ／ アングル ')+patParts[1]+t(' ／ ノーマル強度 ')+patParts[2]+
+      t(' ／ 位置X ')+patParts[3]+t(' ／ 位置Y ')+patParts[4]+t(' ／ タイリングX')+patParts[5]+t(' ／ タイリングY')+patParts[6];
       (pat[1]||'').split(';').filter(x=>x).forEach((pc,idx)=>{const v=pc.split(',');
-        h+='<br>　パターン色'+(idx+1)+': <span class="swatch" style="background:'+v[0]+'"></span>'+v[0]+
-        ' ／ 濃度 '+v[1]+' ／ エミッシブパワー'+v[2]+' ／ 質感上書き '+(v[3]=='1'?'ON':'OFF')+
-        ' ／ 表面の粗さ '+v[4];});});
+        h+=t('<br>　パターン色')+(idx+1)+': <span class="swatch" style="background:'+v[0]+'"></span>'+v[0]+
+        t(' ／ 濃度 ')+v[1]+t(' ／ エミッシブパワー')+v[2]+t(' ／ 質感上書き ')+(v[3]=='1'?'ON':'OFF')+
+        t(' ／ 表面の粗さ ')+v[4];});});
     if(f[12]){const v=f[12].split(',').map(Number);
       const div=f[0].includes('BACKPACK')?15:30;
       const px=Math.round(v[0]*div),py=Math.round(v[1]*div),pz=Math.round(v[2]*div);
       const sc=v[6]>0?Math.round(mainScaleGame(v[6])):0;
-      h+='<br>位置 X '+(px>0?'+':'')+px+' ／ Y '+(py>0?'+':'')+py+' ／ Z '+(pz>0?'+':'')+pz+
-      '<br>回転 X '+sgn(Math.round(v[5]/(f[0].includes('BACKPACK')?0.6:0.15)))+
+      h+=t('<br>位置 X ')+(px>0?'+':'')+px+' ／ Y '+(py>0?'+':'')+py+' ／ Z '+(pz>0?'+':'')+pz+
+      t('<br>回転 X ')+sgn(Math.round(v[5]/(f[0].includes('BACKPACK')?0.6:0.15)))+
       ' ／ Y '+sgn(Math.round(v[4]/(f[0].includes('BACKPACK')?0.9:0.25)))+
       ' ／ Z '+sgn(Math.round(v[3]/(f[0].includes('BACKPACK')?0.4:0.09)))+
-      '<br>スケール '+(sc>0?'+':'')+sc;}else{h+='<br>位置・回転・スケール: デフォルト（記録なし）';}
+      t('<br>スケール ')+(sc>0?'+':'')+sc;}else{h+=t('<br>位置・回転・スケール: デフォルト（記録なし）');}
     h+='</div>';
     addTo(partTabOf(f[0]),h);
   }
   // ウェザリング（パーツ名の接頭辞で振り分け）
-  for(const w of (e.weather||[])){if(backpackOff && w.startsWith('バックパック'))continue;addTo(partTabOf(w),'<h4>ウェザリング</h4><p>'+esc(w)+'</p>');}
+  for(const w of (e.weather||[])){if(backpackOff && w.startsWith(t('バックパック')))continue;addTo(partTabOf(w),t('<h4>ウェザリング</h4><p>')+esc(w)+'</p>');}
   // ビルダーズパーツの装着情報（出現順にBPタブへ）
   const bpInfo=(e.parts||[]).filter(p=>p.includes('BpHG_'));
-  bpInfo.forEach((p,i)=>addTo(bpTabs[i]||'ビルダーズパーツ','<p>'+esc(p.replace(/（BpHG_[A-Za-z0-9_]+）/,''))+'</p>'));
+  bpInfo.forEach((p,i)=>addTo(bpTabs[i]||t('ビルダーズパーツ'),'<p>'+esc(p.replace(/（BpHG_[A-Za-z0-9_]+）/,''))+'</p>'));
   // ビルダーズパーツのペイント（色枠ごと。f[0]=タブ名、f[1]=色分けN）
   for(const p of (e.bpPaint||[])){
     const f=p.split('|');
-    let h='<div class="paintrow"><b>'+esc(f[1])+' ペイント</b><br><span class="swatch" style="background:'+f[2]+'"></span>'+f[2]+
-    ' ／ 金属感 '+f[3]+' ／ 表面の粗さ '+f[4]+' ／ パネルライン <span class="swatch" style="background:'+f[5]+'"></span>'+f[5]+' 濃度 '+f[6];
+    let h='<div class="paintrow"><b>'+esc(f[1])+t(' ペイント</b><br><span class="swatch" style="background:')+f[2]+'"></span>'+f[2]+
+    t(' ／ 金属感 ')+f[3]+t(' ／ 表面の粗さ ')+f[4]+t(' ／ パネルライン <span class="swatch" style="background:')+f[5]+'"></span>'+f[5]+t(' 濃度 ')+f[6];
     const pat=(f[7]||'').split('~');
-    if(pat[0]){const t=pat[0].split(';');
-      h+='<br>パターン: '+esc(t[0])+' ／ アングル '+t[1]+' ／ ノーマル強度 '+t[2]+' ／ 位置X '+t[3]+' ／ 位置Y '+t[4]+' ／ タイリングX '+t[5]+' ／ タイリングY '+t[6];
+    if(pat[0]){const patParts=pat[0].split(';');
+      h+=t('<br>パターン: ')+esc(patParts[0])+t(' ／ アングル ')+patParts[1]+t(' ／ ノーマル強度 ')+patParts[2]+t(' ／ 位置X ')+patParts[3]+t(' ／ 位置Y ')+patParts[4]+t(' ／ タイリングX ')+patParts[5]+t(' ／ タイリングY ')+patParts[6];
       (pat[1]||'').split(';').filter(x=>x).forEach((pc,idx)=>{const v=pc.split(',');
-        h+='<br>　パターン色'+(idx+1)+': <span class="swatch" style="background:'+v[0]+'"></span>'+v[0]+' ／ 濃度 '+v[1]+' ／ エミッシブパワー '+v[2]+' ／ 質感上書き '+(v[3]=='1'?'ON':'OFF')+' ／ 表面の粗さ '+v[4];});}
+        h+=t('<br>　パターン色')+(idx+1)+': <span class="swatch" style="background:'+v[0]+'"></span>'+v[0]+t(' ／ 濃度 ')+v[1]+t(' ／ エミッシブパワー ')+v[2]+t(' ／ 質感上書き ')+(v[3]=='1'?'ON':'OFF')+t(' ／ 表面の粗さ ')+v[4];});}
     h+='</div>';
     addTo(f[0],h);
   }
   // その他（フラグ）とデカール（所属パーツのタブへ。注記はその他へ）
-  if(e.flags)addTo('その他','<p>'+esc(e.flags)+'</p>');
+  if(e.flags)addTo(t('その他'),'<p>'+esc(e.flags)+'</p>');
   for(const d of (e.decal||[])){
-    if(d.startsWith('※')){addTo('その他','<p>'+esc(d)+'</p>');continue;}
-    if(backpackOff && d.startsWith('バックパック'))continue;
+    if(d.startsWith('※')){addTo(t('その他'),'<p>'+esc(d)+'</p>');continue;}
+    if(backpackOff && d.startsWith(t('バックパック')))continue;
     const bpTab=bpTabs.find(t=>d.startsWith(t+' '));
-    addTo(bpTab||partTabOf(d),'<h4>デカール</h4><p>'+esc(d)+'</p>');
+    addTo(bpTab||partTabOf(d),t('<h4>デカール</h4><p>')+esc(d)+'</p>');
   }
   // 編集フィールド（パーツごとに振り分け。入力欄は全タブ分をDOMに保持するので切り替えても消えない）
   if(isLib && e.editFields){
     for(const f of e.editFields){
-      if(backpackOff && f.label.startsWith('バックパック') && f.label!=='バックパックVISIBILITY')continue;
+      if(backpackOff && f.label.startsWith(t('バックパック')) && f.label!==t('バックパックVISIBILITY'))continue;
       let h;
       if(f.type==='color')h='<div class="paintrow">'+esc(f.label)+' <input type="color" id="ef_'+f.id+'" value="'+f.value+'"> '+f.value+'</div>';
       else if(f.type==='select'){h='<div class="paintrow">'+esc(f.label)+' <select id="ef_'+f.id+'">'+f.options.map(o=>'<option value="'+o.value+'"'+(o.value===f.value?' selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></div>';}
       else h='<div class="paintrow">'+esc(f.label)+' <input type="number" id="ef_'+f.id+'" value="'+f.value+'" min="'+f.min+'" max="'+f.max+'" style="width:80px"></div>';
-      addTo((backpackOff && f.label==='バックパックVISIBILITY')?'その他':(f.tab||partTabOf(f.label)),h);
+      addTo((backpackOff && f.label===t('バックパックVISIBILITY'))?t('その他'):(f.tab||partTabOf(f.label)),h);
     }
   }
   let h='<h2>'+esc(e.name)+'</h2>';
-  h+='<p>更新日時: '+esc(e.saved)+'<br>データサイズ: '+e.size.toLocaleString()+' バイト</p>';
-  h+='<p><small>金属感（メタリック）と表面の粗さ（ラフネス）は0〜100です。パーツごとのタブで切り替えてください。</small></p>';
+  h+=t('<p>更新日時: ')+esc(e.saved)+t('<br>データサイズ: ')+e.size.toLocaleString()+t(' バイト</p>');
+  h+=t('<p><small>金属感（メタリック）と表面の粗さ（ラフネス）は0〜100です。パーツごとのタブで切り替えてください。</small></p>');
   if(isLib && e.editFields){
-    h+='<h3>パラメーター編集（ライブラリ内のみ）</h3>';
-    h+='<p><small>編集はライブラリの設計図ファイルに保存されます（元のセーブデータは変更されません）。保存前にバックアップが作られます。サムネイルは更新されません。元の設計図を残したい場合は、先に「複製」してからコピーを編集してください。タブを切り替えても入力中の内容は保持されます。</small></p>';
-    h+='<div class="paintrow">設計図名 <input type="text" id="editName" style="width:300px" value="'+esc(e.name)+'"></div>';
+    h+=t('<h3>パラメーター編集（ライブラリ内のみ）</h3>');
+    h+=t('<p><small>編集はライブラリの設計図ファイルに保存されます（元のセーブデータは変更されません）。保存前にバックアップが作られます。サムネイルは更新されません。元の設計図を残したい場合は、先に「複製」してからコピーを編集してください。タブを切り替えても入力中の内容は保持されます。</small></p>');
+    h+=t('<div class="paintrow">設計図名 <input type="text" id="editName" style="width:300px" value="')+esc(e.name)+'"></div>';
   }
   const visible=tabOrder.filter(t=>tabs[t]).concat(Object.keys(tabs).filter(t=>!tabOrder.includes(t)&&tabs[t]));
   h+='<div class="tabbar">'+visible.map((t,i)=>'<button class="tabbtn'+(i===0?' active':'')+'" data-tab="'+i+'">'+esc(t)+'</button>').join('')+'</div>';
@@ -1697,7 +1703,7 @@ function showDetail(e,isLib){
     h+='<div class="tabpanel" id="tab_'+i+'"'+(i===0?'':' style="display:none"')+'>'+tabs[t]+'</div>';
   });
   if(isLib && e.editFields){
-    h+='<p><button id="editSave">編集を保存</button> <button id="editDup">複製してから編集</button></p>';
+    h+=t('<p><button id="editSave">編集を保存</button> <button id="editDup">複製してから編集</button></p>');
   }
   document.getElementById('modalBox').className='box';
   document.getElementById('modalBox').innerHTML=h;
@@ -1715,42 +1721,42 @@ function showDetail(e,isLib){
       const edits={};
       for(const f of e.editFields){const el=document.getElementById('ef_'+f.id);if(el)edits[f.id]=el.value;}
       const d=await post('/api/edit',{file:e.file,name:document.getElementById('editName').value,edits});
-      alert(d.error?('エラー: '+d.error):'編集を保存しました');
+      alert(d.error?(t('エラー: ')+d.error):t('編集を保存しました'));
       if(!d.error){document.getElementById('modal').style.display='none';refresh();}
     };
     document.getElementById('editDup').onclick=async()=>{
       const d=await post('/api/duplicate',{file:e.file});
-      if(d.error){alert('エラー: '+d.error);return;}
-      alert('複製しました: '+d.name+'\n一覧でコピーの「詳細・編集」を開いて編集してください。');
+      if(d.error){alert(t('エラー: ')+d.error);return;}
+      alert(t('複製しました: ')+d.name+t('\n一覧でコピーの「詳細・編集」を開いて編集してください。'));
       document.getElementById('modal').style.display='none';refresh();
     };
   }
 }
 function showShare(r){
-  if(r.error){alert('エラー: '+r.error);return;}
+  if(r.error){alert(t('エラー: ')+r.error);return;}
   const box=document.getElementById('modalBox');
   box.className='box';
-  box.innerHTML='<h2>シェア文字列: '+esc(r.name||'')+'</h2>'+
-  '<p><small>文字列の長さ: '+r.code.length.toLocaleString()+'文字。'+(r.code.length>10000?'デカール等のデータが多いため長くなっています。':'')+'この文字列を他のユーザーに渡すと、相手のツールでライブラリに取り込めます。サムネイルは含まれません。未所有パーツを含む設計図やサムネイルが空の設計図をゲーム内で開いた場合の挙動は未確認です。ジオラマは対象外です。</small></p>'+
+  box.innerHTML=t('<h2>シェア文字列: ')+esc(r.name||'')+'</h2>'+
+  t('<p><small>文字列の長さ: ')+r.code.length.toLocaleString()+t('文字。')+(r.code.length>10000?t('デカール等のデータが多いため長くなっています。'):'')+t('この文字列を他のユーザーに渡すと、相手のツールでライブラリに取り込めます。サムネイルは含まれません。未所有パーツを含む設計図やサムネイルが空の設計図をゲーム内で開いた場合の挙動は未確認です。ジオラマは対象外です。</small></p>')+
   '<textarea id="shareOut" rows="8" style="width:100%;background:#10141c;color:#e8ecf4"></textarea>'+
-  '<p><button id="shareCopy">コピー</button> <button id="shareClose">閉じる</button></p>';
+  t('<p><button id="shareCopy">コピー</button> <button id="shareClose">閉じる</button></p>');
   const ta=document.getElementById('shareOut'); ta.value=r.code; ta.select();
   document.getElementById('modal').style.display='block';
   document.getElementById('shareCopy').onclick=async()=>{
     ta.select();
-    try{await navigator.clipboard.writeText(ta.value);alert('コピーしました');}
-    catch(e){document.execCommand('copy');alert('コピーしました');}
+    try{await navigator.clipboard.writeText(ta.value);alert(t('コピーしました'));}
+    catch(e){document.execCommand('copy');alert(t('コピーしました'));}
   };
   document.getElementById('shareClose').onclick=()=>{document.getElementById('modal').style.display='none';};
 }
 function showShareImport(){
   const box=document.getElementById('modalBox');
   box.className='box';
-  box.innerHTML='<h2>シェア文字列の取り込み</h2>'+
-  '<p><small>他のユーザーからもらったシェア文字列（GB4BP1: で始まる文字列）を貼り付けると、ライブラリに設計図として取り込まれます。サムネイルは含まれないため空の画像になります（ゲーム内で再保存すると更新されます）。未所有パーツを含む設計図やサムネイルが空の設計図をゲーム内で開いた場合の挙動は未確認です。ジオラマのシェアは対象外です。</small></p>'+
+  box.innerHTML=t('<h2>シェア文字列の取り込み</h2>')+
+  t('<p><small>他のユーザーからもらったシェア文字列（GB4BP1: で始まる文字列）を貼り付けると、ライブラリに設計図として取り込まれます。サムネイルは含まれないため空の画像になります（ゲーム内で再保存すると更新されます）。未所有パーツを含む設計図やサムネイルが空の設計図をゲーム内で開いた場合の挙動は未確認です。ジオラマのシェアは対象外です。</small></p>')+
   '<textarea id="shareCode" rows="6" style="width:100%;background:#10141c;color:#e8ecf4;border:1px solid #37415c;border-radius:4px" placeholder="GB4BP1:..."></textarea>'+
-  '<p>設計図名（空欄なら文字列内の名前）: <input type="text" id="shareName" style="width:300px"></p>'+
-  '<p><button id="shareImportDo">ライブラリに取り込む</button> <button id="shareImportClose">閉じる</button></p>';
+  t('<p>設計図名（空欄なら文字列内の名前）: <input type="text" id="shareName" style="width:300px"></p>')+
+  t('<p><button id="shareImportDo">ライブラリに取り込む</button> <button id="shareImportClose">閉じる</button></p>');
   document.getElementById('modal').style.display='block';
   document.getElementById('shareCode').focus();
   document.getElementById('shareImportDo').onclick=doShareImport;
@@ -1759,9 +1765,9 @@ function showShareImport(){
 async function doShareImport(){
   const code=document.getElementById('shareCode').value;
   const name=document.getElementById('shareName').value;
-  if(!code.trim()){alert('シェア文字列を貼り付けてください');return;}
+  if(!code.trim()){alert(t('シェア文字列を貼り付けてください'));return;}
   const r=await post('/api/share-import',{code,name});
-  alert(r.error?('エラー: '+r.error):('ライブラリに取り込みました: '+r.name));
+  alert(r.error?(t('エラー: ')+r.error):(t('ライブラリに取り込みました: ')+r.name));
   if(!r.error){document.getElementById('modal').style.display='none';refresh();}
 }
 // v1.0.24: 検索・表示切替・セクション折りたたみ（状態はブラウザに保持）
@@ -1769,7 +1775,7 @@ let viewMode=localStorage.getItem('gb4View')||'card';
 function applyView(){
   document.body.classList.toggle('listView',viewMode==='list');
   const b=document.getElementById('viewToggle');
-  if(b)b.textContent='表示: '+(viewMode==='list'?'リスト':'カード');
+  if(b)b.textContent=t('表示: ')+(viewMode==='list'?t('リスト'):t('カード'));
 }
 function toggleView(){
   viewMode=(viewMode==='list')?'card':'list';
@@ -1805,7 +1811,7 @@ function applySearch(){
     if(hit)shown++;
   });
   const st=document.getElementById('searchStatus');
-  if(st)st.textContent=q?('検索結果 '+shown+' / '+total+'件'):'';
+  if(st)st.textContent=q?(t('検索結果 ')+shown+' / '+total+t('件')):'';
 }
 // v1.0.24: バックアップ管理画面
 function fmtSize(n){
@@ -1816,52 +1822,52 @@ function fmtSize(n){
 
 async function openLogFolder(){
   const r=await post('/api/open-log-folder',{});
-  if(r.error)alert('エラー: '+r.error+'\nログフォルダ: '+(r.logDir||''));
+  if(r.error)alert(t('エラー: ')+r.error+t('\nログフォルダ: ')+(r.logDir||''));
 }
 async function showLog(){
   const r=await fetch('/api/log-info'); const d=await r.json();
-  let h='<h3>デバッグログ</h3>';
-  h+='<p><small>ログフォルダ: '+esc(d.logDir||'')+'<br>最新ログ: '+esc(d.latestLog||'（まだありません）')+'<br>不具合の報告時は「最新ログをダウンロード」で保存したファイルをそのまま送ってください。</small></p>';
-  h+='<div><button onclick="openLogFolder()">ログフォルダを開く</button>'
-    +'<button onclick="location.href=\'/api/log-download\'">最新ログをダウンロード</button>'
-    +'<button onclick="copyLog()">表示中のログをコピー</button>'
-    +'<button onclick="document.getElementById(\'modal\').style.display=\'none\'">閉じる</button></div>';
+  let h=t('<h3>デバッグログ</h3>');
+  h+=t('<p><small>ログフォルダ: ')+esc(d.logDir||'')+t('<br>最新ログ: ')+esc(d.latestLog||t('（まだありません）'))+t('<br>不具合の報告時は「最新ログをダウンロード」で保存したファイルをそのまま送ってください。</small></p>');
+  h+=t('<div><button onclick="openLogFolder()">ログフォルダを開く</button>')
+    +t('<button onclick="location.href=\'/api/log-download\'">最新ログをダウンロード</button>')
+    +t('<button onclick="copyLog()">表示中のログをコピー</button>')
+    +t('<button onclick="document.getElementById(\'modal\').style.display=\'none\'">閉じる</button></div>');
   h+='<pre id="logTail" style="white-space:pre-wrap;word-break:break-all;background:#10141c;border:1px solid #37415c;border-radius:6px;padding:10px;max-height:55vh;overflow:auto;font-size:12px"></pre>';
   const box=document.getElementById('modalBox'); box.className='box wide'; box.innerHTML=h;
-  document.getElementById('logTail').textContent=d.tail||'（ログがまだありません）';
+  document.getElementById('logTail').textContent=d.tail||t('（ログがまだありません）');
   document.getElementById('modal').style.display='block';
   const pre=document.getElementById('logTail'); pre.scrollTop=pre.scrollHeight;
 }
 async function copyLog(){
-  const t=document.getElementById('logTail').textContent;
-  try{await navigator.clipboard.writeText(t);alert('コピーしました');}
-  catch(e){alert('コピーできませんでした。「最新ログをダウンロード」を使ってください。');}
+  const logText=document.getElementById('logTail').textContent;
+  try{await navigator.clipboard.writeText(logText);alert(t('コピーしました'));}
+  catch(e){alert(t('コピーできませんでした。「最新ログをダウンロード」を使ってください。'));}
 }
 async function showBackups(){
   const r=await fetch('/api/backups'); const d=await r.json();
   window._backups=d.backups||[];
   const days=d.retentionDays||0;
-  let h='<h3>バックアップ管理</h3>';
-  h+='<p><small>保存場所: '+esc(d.backupFolder||'')+'（日付別フォルダ）<br>'
-    +'書き戻し・削除・復元の前に、元のセーブが自動でここへ保存されます。'
-    +'旧バージョンがセーブの隣に作ったバックアップも表示されます（自動削除の対象外です）。</small></p>';
-  h+='<p>バックアップを保存する期間: <select id="retentionSel" onchange="applyRetention()">'
-    +[[1,'1日'],[7,'7日'],[14,'14日'],[28,'28日'],[0,'削除しない']]
+  let h=t('<h3>バックアップ管理</h3>');
+  h+=t('<p><small>保存場所: ')+esc(d.backupFolder||'')+t('（日付別フォルダ）<br>')
+    +t('書き戻し・削除・復元の前に、元のセーブが自動でここへ保存されます。')
+    +t('旧バージョンがセーブの隣に作ったバックアップも表示されます（自動削除の対象外です）。</small></p>');
+  h+=t('<p>バックアップを保存する期間: <select id="retentionSel" onchange="applyRetention()">')
+    +[[1,t('1日')],[7,t('7日')],[14,t('14日')],[28,t('28日')],[0,t('削除しない')]]
       .map(o=>'<option value="'+o[0]+'"'+(days===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')
-    +'</select> <small>期間を過ぎたバックアップは自動で削除されます（セーブ本体やライブラリの設計図は削除されません）。</small></p>';
+    +t('</select> <small>期間を過ぎたバックアップは自動で削除されます（セーブ本体やライブラリの設計図は削除されません）。</small></p>');
   if(!window._backups.length){
-    h+='<p class="note">バックアップはまだありません。</p>';
+    h+=t('<p class="note">バックアップはまだありません。</p>');
   }else{
-    h+='<table class="backupTable"><tr><th>日時</th><th>操作</th><th>サイズ</th><th>ファイル</th><th></th></tr>';
+    h+=t('<table class="backupTable"><tr><th>日時</th><th>操作</th><th>サイズ</th><th>ファイル</th><th></th></tr>');
     window._backups.forEach((b,i)=>{
       h+='<tr><td>'+esc(b.date)+'</td><td>'+esc(b.op||'')+'</td><td>'+fmtSize(b.size)+'</td>'
         +'<td><small>'+esc(b.name)+'</small></td>'
-        +'<td><button class="saveWrite" onclick="restoreBackupIdx('+i+')">復元</button>'
-        +'<button onclick="deleteBackupIdx('+i+')">削除</button></td></tr>';
+        +'<td><button class="saveWrite" onclick="restoreBackupIdx('+i+t(')">復元</button>')
+        +'<button onclick="deleteBackupIdx('+i+t(')">削除</button></td></tr>');
     });
     h+='</table>';
   }
-  h+='<p><button onclick="document.getElementById(\'modal\').style.display=\'none\'">閉じる</button></p>';
+  h+=t('<p><button onclick="document.getElementById(\'modal\').style.display=\'none\'">閉じる</button></p>');
   const box=document.getElementById('modalBox');
   box.className='box wide';
   box.innerHTML=h;
@@ -1871,22 +1877,22 @@ async function showBackups(){
 async function applyRetention(){
   const days=Number(document.getElementById('retentionSel').value);
   const r=await post('/api/backup-retention',{days});
-  if(r.error){alert('エラー: '+r.error);return;}
-  if(r.removed)alert('保持期間を過ぎたバックアップを'+r.removed+'件削除しました。');
+  if(r.error){alert(t('エラー: ')+r.error);return;}
+  if(r.removed)alert(t('保持期間を過ぎたバックアップを')+r.removed+t('件削除しました。'));
   showBackups();
 }
 async function restoreBackupIdx(i){
   const b=window._backups[i]; if(!b)return;
-  if(!confirm('バックアップ「'+b.name+'」（'+b.date+'）をセーブデータに復元しますか？\n現在のセーブは復元前に自動バックアップされます。ゲームは終了していますか？'))return;
+  if(!confirm(t('バックアップ「')+b.name+'」（'+b.date+t('）をセーブデータに復元しますか？\n現在のセーブは復元前に自動バックアップされます。ゲームは終了していますか？')))return;
   const r=await post('/api/backup-restore',{id:b.id});
-  alert(r.error?('エラー: '+r.error):('復元完了\n復元前のセーブのバックアップ: '+r.backup));
+  alert(r.error?(t('エラー: ')+r.error):(t('復元完了\n復元前のセーブのバックアップ: ')+r.backup));
   if(!r.error){showBackups();refresh();}
 }
 async function deleteBackupIdx(i){
   const b=window._backups[i]; if(!b)return;
-  if(!confirm('バックアップ「'+b.name+'」を削除しますか？'))return;
+  if(!confirm(t('バックアップ「')+b.name+t('」を削除しますか？')))return;
   const r=await post('/api/backup-delete',{id:b.id});
-  if(r.error)alert('エラー: '+r.error);
+  if(r.error)alert(t('エラー: ')+r.error);
   showBackups();
 }
 applyView();
@@ -1897,38 +1903,38 @@ refresh();
 // v1.0.25: Check Update
 let pendingUpdate=null;
 async function checkUpdate(){
-  const st=document.getElementById('updateStatus'); st.textContent='更新を確認中…';
+  const st=document.getElementById('updateStatus'); st.textContent=t('更新を確認中…');
   try{
     const r=await (await fetch('/api/check-update')).json();
     if(r.error){ st.textContent=r.error; if(!r.hasToken) showUpdateToken(); return; }
     if(r.updateAvailable){
       pendingUpdate=r;
-      st.innerHTML='新しいバージョン '+esc(r.latest)+' があります（現在 '+esc(r.current)+'） <button onclick="downloadUpdate()">上書き更新</button>';
-    } else { st.textContent='最新バージョンです（'+r.current+'）'; }
-  }catch(e){ st.textContent='更新確認に失敗しました: '+e; }
+      st.innerHTML=t('新しいバージョン ')+esc(r.latest)+t(' があります（現在 ')+esc(r.current)+t('） <button onclick="downloadUpdate()">上書き更新</button>');
+    } else { st.textContent=t('最新バージョンです（')+r.current+'）'; }
+  }catch(e){ st.textContent=t('更新確認に失敗しました: ')+e; }
 }
 async function downloadUpdate(){
   if(!pendingUpdate) return;
-  const st=document.getElementById('updateStatus'); st.textContent='ダウンロード中…';
+  const st=document.getElementById('updateStatus'); st.textContent=t('ダウンロード中…');
   const r=await (await fetch('/api/download-update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assetId:pendingUpdate.assetId,assetName:pendingUpdate.assetName})})).json();
-  if(r.error){ st.textContent='更新失敗: '+r.error; return; }
-  if(r.replaced){ st.innerHTML='更新完了: '+esc(r.path)+' を上書きしました <button onclick="restartUpdate()">再起動</button>'; }
-  else { st.textContent='ダウンロード完了: '+r.path+'（解凍して新しいEXEを使ってください）'; }
+  if(r.error){ st.textContent=t('更新失敗: ')+r.error; return; }
+  if(r.replaced){ st.innerHTML=t('更新完了: ')+esc(r.path)+t(' を上書きしました <button onclick="restartUpdate()">再起動</button>'); }
+  else { st.textContent=t('ダウンロード完了: ')+r.path+t('（解凍して新しいEXEを使ってください）'); }
 }
 async function restartUpdate(){
-  const st=document.getElementById('updateStatus'); st.textContent='再起動中…新しい画面が開きます';
+  const st=document.getElementById('updateStatus'); st.textContent=t('再起動中…新しい画面が開きます');
   try{ await fetch('/api/restart-update',{method:'POST'}); }catch(e){}
 }
 function showUpdateToken(){
   const box=document.getElementById('modalBox'); box.className='box';
-  box.innerHTML='<h3>GitHubトークン設定</h3><p class="note">プライベートリポジトリの更新確認に使います。トークンはこのPCのconfig.jsonに保存され、送信先はGitHub APIのみです。空欄で保存すると削除します。</p><input type="password" id="ghToken" style="width:100%;padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;border-radius:4px" placeholder="github_pat_..."><div style="margin-top:10px"><button onclick="saveUpdateToken()">保存</button><button onclick="document.getElementById(\'modal\').style.display=\'none\'">閉じる</button></div>';
+  box.innerHTML=t('<h3>GitHubトークン設定</h3><p class="note">プライベートリポジトリの更新確認に使います。トークンはこのPCのconfig.jsonに保存され、送信先はGitHub APIのみです。空欄で保存すると削除します。</p><input type="password" id="ghToken" style="width:100%;padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;border-radius:4px" placeholder="github_pat_..."><div style="margin-top:10px"><button onclick="saveUpdateToken()">保存</button><button onclick="document.getElementById(\'modal\').style.display=\'none\'">閉じる</button></div>');
   document.getElementById('modal').style.display='block';
 }
 async function saveUpdateToken(){
-  const t=document.getElementById('ghToken').value;
-  const r=await (await fetch('/api/update-token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})})).json();
+  const tokenVal=document.getElementById('ghToken').value;
+  const r=await (await fetch('/api/update-token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tokenVal})})).json();
   document.getElementById('modal').style.display='none';
-  document.getElementById('updateStatus').textContent=r.hasToken?'トークンを保存しました。「Check Update」で確認できます':'トークンを削除しました';
+  document.getElementById('updateStatus').textContent=r.hasToken?t('トークンを保存しました。「Check Update」で確認できます'):t('トークンを削除しました');
 }
 </script></body></html>`
 
@@ -2094,7 +2100,7 @@ func mergeLibraryFrom(dst, src string) {
 		return
 	}
 	deleted := loadDeletedLibraryFiles(dst)
-	for _, pat := range []string{"*.gb4bp", "*.gb4dio", "part_names.json"} {
+	for _, pat := range []string{"*.gb4bp", "*.gb4dio"} {
 		files, _ := filepath.Glob(filepath.Join(src, pat))
 		for _, f := range files {
 			if deleted[filepath.Base(f)] {
@@ -2118,14 +2124,18 @@ func serve(lib Library) error {
 	registerUpdateHandlers(mux)
 	registerBulkHandlers(mux, lib)
 	registerLogHandlers(mux)
+	registerLanguageHandler(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, strings.Replace(indexHTML, "__VERSION__", appVersion, 1))
+		html := strings.Replace(indexHTML, "__VERSION__", appVersion, 1)
+		html = strings.ReplaceAll(html, "__LANG__", getLang())
+		html = strings.Replace(html, "__I18N_JSON__", i18nJSONForJS(), 1)
+		io.WriteString(w, html)
 	})
 	mux.HandleFunc("/api/upload-csv", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(r.Body)
 		if err != nil || len(data) == 0 {
-			json.NewEncoder(w).Encode(map[string]any{"error": "CSVファイルが空です"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("CSVファイルが空です")})
 			return
 		}
 		dest := filepath.Join(filepath.Dir(configPath()), "part_names.csv")
@@ -2144,7 +2154,7 @@ func serve(lib Library) error {
 	mux.HandleFunc("/api/pick-csv", func(w http.ResponseWriter, r *http.Request) {
 		// Windows標準ダイアログでCSVを選ばせ、元のパスを参照先として保存する
 		if runtime.GOOS != "windows" {
-			json.NewEncoder(w).Encode(map[string]any{"error": "Windows以外では使えません"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("Windows以外では使えません")})
 			return
 		}
 		initDir := ""
@@ -2157,7 +2167,7 @@ func serve(lib Library) error {
 		}
 		script := "Add-Type -AssemblyName System.Windows.Forms;" +
 			"$d=New-Object System.Windows.Forms.OpenFileDialog;" +
-			"$d.Title='part_names.csv を選択';" +
+			"$d.Title='" + tr("part_names.csv を選択") + "';" +
 			"$d.Filter='CSV (*.csv)|*.csv|All files (*.*)|*.*';" +
 			"$d.FileName='part_names.csv';"
 		if initDir != "" {
@@ -2203,7 +2213,8 @@ func serve(lib Library) error {
 		json.NewEncoder(w).Encode(map[string]any{
 			"entries": entries, "saveEntries": saveEntries(defaultSavePath()), "savePath": defaultSavePath(), "current": currentMachineEntry(defaultSavePath()),
 			"libraryPath": lib.Folder, "version": appVersion, "csvFolder": csvFolder,
-			"csvFiles": csvLoadedFiles, "csvCount": csvLoadedCount,
+			"csvFiles": csvLoadedFiles, "csvCount": csvLoadedCount, "csvCounts": csvLoadedCounts,
+			"language":         getLang(),
 			"dioramas":         scanDioramas(defaultSavePath()),
 			"libDioramas":      libDioramas(lib.Folder),
 			"saveWriteBlocked": saveWriteBlockReason(defaultSavePath()) != "", "saveWriteReason": saveWriteBlockReason(defaultSavePath())})
@@ -2273,7 +2284,7 @@ func serve(lib Library) error {
 				return
 			}
 		}
-		json.NewEncoder(w).Encode(map[string]any{"error": "ジオラマが見つかりませんでした"})
+		json.NewEncoder(w).Encode(map[string]any{"error": tr("ジオラマが見つかりませんでした")})
 	})
 	mux.HandleFunc("/api/import-one", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Index int }
@@ -2285,7 +2296,7 @@ func serve(lib Library) error {
 		}
 		sec, err := locateSection(data)
 		if err != nil || req.Index < 0 || req.Index >= len(sec.Records) {
-			json.NewEncoder(w).Encode(map[string]any{"error": "設計図が見つかりませんでした"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("設計図が見つかりませんでした")})
 			return
 		}
 		rec := sec.Records[req.Index]
@@ -2314,7 +2325,7 @@ func serve(lib Library) error {
 		sec, diag, err := locateSectionDiag(data)
 		if err != nil {
 			logErrorf("セーブ内設計図削除: セクション検出失敗 %s err=%v", diag, err)
-			json.NewEncoder(w).Encode(map[string]any{"error": "設計図が見つかりませんでした"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("設計図が見つかりませんでした")})
 			return
 		}
 		out, removed, err := buildDeletedSave(data, sec, req.Index)
@@ -2325,7 +2336,7 @@ func serve(lib Library) error {
 		}
 		backup, err := createSaveBackup(lib.Folder, data, "設計図削除")
 		if err != nil {
-			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップに失敗しました: " + err.Error()})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("バックアップに失敗しました: ") + err.Error()})
 			return
 		}
 		if err := writeFileAtomic(defaultSavePath(), out); err != nil {
@@ -2357,7 +2368,7 @@ func serve(lib Library) error {
 			}
 		}
 		if target == nil || target.start <= 0 || target.end <= target.start {
-			json.NewEncoder(w).Encode(map[string]any{"error": "ジオラマが見つかりませんでした"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("ジオラマが見つかりませんでした")})
 			return
 		}
 		out := append(append([]byte{}, data[:target.start]...), data[target.end:]...)
@@ -2378,7 +2389,7 @@ func serve(lib Library) error {
 		}
 		backup, err := createSaveBackup(lib.Folder, data, "ジオラマ削除")
 		if err != nil {
-			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップに失敗しました: " + err.Error()})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("バックアップに失敗しました: ") + err.Error()})
 			return
 		}
 		if err := writeFileAtomic(defaultSavePath(), out); err != nil {
@@ -2407,16 +2418,16 @@ func serve(lib Library) error {
 		json.NewDecoder(r.Body).Decode(&req)
 		raw, err := os.ReadFile(filepath.Join(lib.Folder, filepath.Base(req.File)))
 		if err != nil || len(raw) < 16 {
-			json.NewEncoder(w).Encode(map[string]any{"error": "ジオラマファイルが読めませんでした"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("ジオラマファイルが読めませんでした")})
 			return
 		}
 		if len(raw) < 1000 {
-			json.NewEncoder(w).Encode(map[string]any{"error": "古い形式のジオラマファイルです。v21でライブラリに保存し直してください"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("古い形式のジオラマファイルです。v21でライブラリに保存し直してください")})
 			return
 		}
 		bi := findValidatedDioramaTail(raw)
 		if bi < 0 {
-			json.NewEncoder(w).Encode(map[string]any{"error": "ジオラマファイルが壊れています"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("ジオラマファイルが壊れています")})
 			return
 		}
 		data, err := os.ReadFile(defaultSavePath())
@@ -2426,11 +2437,11 @@ func serve(lib Library) error {
 		}
 		dios := scanDioramas(defaultSavePath())
 		if len(dios) == 0 {
-			json.NewEncoder(w).Encode(map[string]any{"error": "セーブ内にジオラマがありません。先にゲーム内で1つ作ってください"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("セーブ内にジオラマがありません。先にゲーム内で1つ作ってください")})
 			return
 		}
 		if len(dios)+1 > 10 {
-			json.NewEncoder(w).Encode(map[string]any{"error": "ジオラマスロットが足りません（セーブ内10件、上限10件）。先にあと1件分削除してください"})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("ジオラマスロットが足りません（セーブ内10件、上限10件）。先にあと1件分削除してください")})
 			return
 		}
 		// ジオラマも欠番があり得るため、件数ではなく空き番号を割り当てる
@@ -2453,12 +2464,12 @@ func serve(lib Library) error {
 		// 書込前に再パース検証（設計図セクション＋ジオラマ件数）
 		if _, diag, err := locateSectionDiag(out); err != nil {
 			logErrorf("ジオラマ書き戻し: 検証失敗 %s err=%v", diag, err)
-			json.NewEncoder(w).Encode(map[string]any{"error": "検証失敗: " + err.Error()})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("検証失敗: ") + err.Error()})
 			return
 		}
 		backup, err := createSaveBackup(lib.Folder, data, "ジオラマ書き戻し")
 		if err != nil {
-			json.NewEncoder(w).Encode(map[string]any{"error": "バックアップに失敗しました: " + err.Error()})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("バックアップに失敗しました: ") + err.Error()})
 			return
 		}
 		if err := writeFileAtomic(defaultSavePath(), out); err != nil {
@@ -2550,7 +2561,7 @@ func serve(lib Library) error {
 		}
 		if sec, diag, err := locateSectionDiag(data); err != nil {
 			logErrorf("セーブ選択(アップロード): セクション検出失敗 name=%s サイズ=%d %s err=%v", name, len(data), diag, err)
-			json.NewEncoder(w).Encode(map[string]any{"error": "設計図セクションが見つかりません: " + err.Error()})
+			json.NewEncoder(w).Encode(map[string]any{"error": tr("設計図セクションが見つかりません: ") + err.Error()})
 			return
 		} else {
 			logInfof("セーブ選択(アップロード): name=%s サイズ=%d 設計図%d件 スロット番号=%v", name, len(data), len(sec.Records), sectionIndexes(sec))
@@ -2570,8 +2581,8 @@ func serve(lib Library) error {
 		return err
 	}
 	url := "http://" + ln.Addr().String() + "/"
-	fmt.Println("ガンブレ4 設計図ライブラリ:", url)
-	fmt.Println("このウィンドウを閉じると終了します。")
+	fmt.Println(tr("ガンブレ4 設計図ライブラリ:"), url)
+	fmt.Println(tr("このウィンドウを閉じると終了します。"))
 	logInfof("UIサーバー開始 url=%s ライブラリ=%s セーブ=%s ログ=%s", url, lib.Folder, defaultSavePath(), currentLogPath())
 	openBrowser(url)
 	err = http.Serve(ln, mux)
@@ -2592,7 +2603,7 @@ func openBrowser(url string) {
 
 func main() {
 	initLog()
-	logInfof("起動 バージョン=%s OS=%s/%s 引数=%v", appVersion, runtime.GOOS, runtime.GOARCH, os.Args[1:])
+	logInfof("起動 バージョン=%s OS=%s/%s 言語=%s 引数=%v", appVersion, runtime.GOOS, runtime.GOARCH, getLang(), os.Args[1:])
 	defer logInfof("終了 バージョン=%s", appVersion)
 	cleanupOldExe()
 	exe, _ := os.Executable()
@@ -2634,18 +2645,18 @@ func main() {
 				os.Exit(1)
 			}
 			logInfof("list-save: path=%s %s", os.Args[2], diag)
-			fmt.Printf("設計図 %d件\n", len(sec.Records))
+			fmt.Printf(tr("設計図 %d件\n"), len(sec.Records))
 			for _, r := range sec.Records {
 				fmt.Printf("  [%2d] %s  %s\n", r.Index, r.Name, ticksToStr(r.Ticks))
 			}
 			return
 		case "import":
 			added, skipped, err := lib.importFromSave(os.Args[2])
-			fmt.Println("取り込み:", added, "重複:", skipped, "エラー:", err)
+			fmt.Println(tr("取り込み:"), added, tr("重複:"), skipped, tr("エラー:"), err)
 			return
 		case "list":
 			entries, _ := lib.entries(false)
-			fmt.Printf("ライブラリ %d件\n", len(entries))
+			fmt.Printf(tr("ライブラリ %d件\n"), len(entries))
 			for i, e := range entries {
 				fmt.Printf("  %3d. %s  %s\n", i, e.Name, e.Saved)
 			}
@@ -2654,7 +2665,7 @@ func main() {
 	}
 	if err := serve(lib); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		fmt.Println("Enterキーで終了します")
+		fmt.Println(tr("Enterキーで終了します"))
 		fmt.Scanln()
 		os.Exit(1)
 	}
