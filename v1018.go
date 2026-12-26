@@ -30,18 +30,18 @@ type chippingTexture struct {
 }
 
 var chippingTextures = []chippingTexture{
-	{"AAAAAA0E", "デフォルト", 0.1, 10.0},
-	{"FAD2C808", "赤錆", 0.5, 8.0},
-	{"C8D2D70A", "黒錆", 0.3, 4.0},
-	{"C3F0D702", "緑錆", 0.2, 6.0},
-	{"FFFFFF1E", "ライトメタル", 0.1, 2.0},
-	{"D0C8C31E", "ダークメタル", 0.1, 1.2},
-	{"FFD7461E", "ゴールド", 0.05, 0.5},
-	{"FFB28D1E", "コッパー", 0.2, 1.0},
-	{"FFF08C1E", "ブラス", 0.2, 0.5},
-	{"F5F1DD28", "クロームシルバー", 0.02, 0.4},
-	{"ADB8C708", "チャコール", 0.75, 3.8},
-	{"FFFFFF03", "錆", 0.1, 6.0},
+	{"AAAAAA0E", tr("デフォルト"), 0.1, 10.0},
+	{"FAD2C808", tr("赤錆"), 0.5, 8.0},
+	{"C8D2D70A", tr("黒錆"), 0.3, 4.0},
+	{"C3F0D702", tr("緑錆"), 0.2, 6.0},
+	{"FFFFFF1E", tr("ライトメタル"), 0.1, 2.0},
+	{"D0C8C31E", tr("ダークメタル"), 0.1, 1.2},
+	{"FFD7461E", tr("ゴールド"), 0.05, 0.5},
+	{"FFB28D1E", tr("コッパー"), 0.2, 1.0},
+	{"FFF08C1E", tr("ブラス"), 0.2, 0.5},
+	{"F5F1DD28", tr("クロームシルバー"), 0.02, 0.4},
+	{"ADB8C708", tr("チャコール"), 0.75, 3.8},
+	{"FFFFFF03", tr("錆"), 0.1, 6.0},
 }
 
 func chippingCodeHex(code []byte) string {
@@ -55,7 +55,7 @@ func chippingName(code []byte) string {
 			return t.name
 		}
 	}
-	return "コード " + h
+	return tr("コード ") + h
 }
 
 // ウェザリングブロック先頭 off に対する質感選択フィールド
@@ -70,7 +70,7 @@ func chippingEditField(idNum int, label string, raw []byte, off int) EditField {
 		}
 	}
 	if !found {
-		opts = append([]EditOption{{cur, "コード " + cur + "（未知）"}}, opts...)
+		opts = append([]EditOption{{cur, tr("コード ") + cur + tr("（未知）")}}, opts...)
 	}
 	return EditField{ID: fmt.Sprintf("f%d", idNum), Label: label, Type: "select", kind: "chipping",
 		offsets: []int{off}, Value: cur, Options: opts}
@@ -93,7 +93,7 @@ func applyChipping(raw []byte, off int, value string) error {
 	// 未知コードはそのまま4バイトだけ書く（付随floatは触らない）
 	code, err := hex.DecodeString(value)
 	if err != nil || len(code) != 4 {
-		return fmt.Errorf("チッピング質感コードが不正です: %s", value)
+		return fmt.Errorf(tr("チッピング質感コードが不正です: %s"), value)
 	}
 	copy(raw[off+12:off+16], code)
 	return nil
@@ -111,16 +111,16 @@ const sharePrefix = "GB4BP1:"
 func shareCodeFromRecord(raw []byte) (string, error) {
 	name, nameBytes, ok := fstringName(raw, 4)
 	if !ok {
-		return "", fmt.Errorf("設計図データが壊れています")
+		return "", fmt.Errorf(tr("設計図データが壊れています"))
 	}
 	thumbOff := 8 + nameBytes + 16
 	if thumbOff > len(raw) {
-		return "", fmt.Errorf("設計図データが壊れています")
+		return "", fmt.Errorf(tr("設計図データが壊れています"))
 	}
 	thumbSize := i32(raw, thumbOff-4)
 	bodyOff := thumbOff + thumbSize
 	if thumbSize <= 0 || bodyOff >= len(raw) {
-		return "", fmt.Errorf("設計図データが壊れています")
+		return "", fmt.Errorf(tr("設計図データが壊れています"))
 	}
 	body := raw[bodyOff:]
 	var payload bytes.Buffer
@@ -154,24 +154,24 @@ func blankThumbnail() ([]byte, error) {
 func recordFromShareCode(code, nameOverride string) ([]byte, string, error) {
 	code = strings.TrimSpace(code)
 	if !strings.HasPrefix(code, sharePrefix) {
-		return nil, "", fmt.Errorf("シェア文字列の形式が違います（%s で始まる文字列を貼り付けてください）", sharePrefix)
+		return nil, "", fmt.Errorf(tr("シェア文字列の形式が違います（%s で始まる文字列を貼り付けてください）"), sharePrefix)
 	}
 	comp, err := base64.StdEncoding.DecodeString(strings.TrimSpace(code[len(sharePrefix):]))
 	if err != nil {
-		return nil, "", fmt.Errorf("シェア文字列が壊れています（base64デコード失敗）")
+		return nil, "", fmt.Errorf(tr("シェア文字列が壊れています（base64デコード失敗）"))
 	}
 	zr, err := zlib.NewReader(bytes.NewReader(comp))
 	if err != nil {
-		return nil, "", fmt.Errorf("シェア文字列が壊れています（展開失敗）")
+		return nil, "", fmt.Errorf(tr("シェア文字列が壊れています（展開失敗）"))
 	}
 	payload, err := io.ReadAll(io.LimitReader(zr, 4<<20))
 	zr.Close()
 	if err != nil || len(payload) < 3 {
-		return nil, "", fmt.Errorf("シェア文字列が壊れています（展開失敗）")
+		return nil, "", fmt.Errorf(tr("シェア文字列が壊れています（展開失敗）"))
 	}
 	nameLen := int(binary.LittleEndian.Uint16(payload))
 	if 2+nameLen >= len(payload) {
-		return nil, "", fmt.Errorf("シェア文字列が壊れています（名前が読めません）")
+		return nil, "", fmt.Errorf(tr("シェア文字列が壊れています（名前が読めません）"))
 	}
 	name := string(payload[2 : 2+nameLen])
 	body := payload[2+nameLen:]
@@ -179,7 +179,7 @@ func recordFromShareCode(code, nameOverride string) ([]byte, string, error) {
 		name = strings.TrimSpace(nameOverride)
 	}
 	if name == "" {
-		name = "シェア設計図"
+		name = tr("シェア設計図")
 	}
 	// 本体の検証: メインパーツ6件が読めること
 	blocks := partBlocks(body)
@@ -190,7 +190,7 @@ func recordFromShareCode(code, nameOverride string) ([]byte, string, error) {
 		}
 	}
 	if mains < 6 {
-		return nil, "", fmt.Errorf("設計図データとして読み取れませんでした（パーツ情報が不足しています）")
+		return nil, "", fmt.Errorf(tr("設計図データとして読み取れませんでした（パーツ情報が不足しています）"))
 	}
 	thumb, err := blankThumbnail()
 	if err != nil {
@@ -207,7 +207,7 @@ func recordFromShareCode(code, nameOverride string) ([]byte, string, error) {
 	out.Write(body)
 	raw := out.Bytes()
 	if _, ok := parseHeader(raw, 0, -1); !ok {
-		return nil, "", fmt.Errorf("取り込み後の検証に失敗しました")
+		return nil, "", fmt.Errorf(tr("取り込み後の検証に失敗しました"))
 	}
 	extractDetail(raw)
 	extraDetail(raw)
@@ -234,7 +234,7 @@ func shareExportCurrent(savePath string) (code, name string, err error) {
 	}
 	raw, machineName, ok := currentMachineRecord(data, "")
 	if !ok {
-		return "", "", fmt.Errorf("現在の機体データが読み取れませんでした")
+		return "", "", fmt.Errorf(tr("現在の機体データが読み取れませんでした"))
 	}
 	code, err = shareCodeFromRecord(raw)
 	return code, machineName, err
@@ -248,7 +248,7 @@ func shareExportSave(savePath string, index int) (code, name string, err error) 
 	}
 	sec, err := locateSection(data)
 	if err != nil || index < 0 || index >= len(sec.Records) {
-		return "", "", fmt.Errorf("設計図が見つかりませんでした")
+		return "", "", fmt.Errorf(tr("設計図が見つかりませんでした"))
 	}
 	rec := sec.Records[index]
 	code, err = shareCodeFromRecord(data[rec.Start:rec.End])
@@ -277,7 +277,7 @@ func (l Library) shareImport(code, nameOverride string) (string, error) {
 		return "", err
 	}
 	if n, _, ok := fstringName(check, 4); !ok || n != name {
-		return "", fmt.Errorf("保存後の検証に失敗しました")
+		return "", fmt.Errorf(tr("保存後の検証に失敗しました"))
 	}
 	return name, nil
 }
