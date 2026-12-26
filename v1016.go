@@ -93,7 +93,7 @@ func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
 		name = machineName
 	}
 	if name == "" {
-		name = "現在の機体"
+		name = tr("現在の機体")
 	}
 	// ガンプラ本体の開始: Gb4SaveGame の後、最初のパーツIDの8バイト前
 	// （[02 00 00 00][ID長][ID...] の先頭）
@@ -169,7 +169,7 @@ func currentMachineEntry(path string) *Entry {
 	}
 	name := machineName
 	if name == "" {
-		name = "現在の機体"
+		name = tr("現在の機体")
 	}
 	saved := ""
 	if st, err := os.Stat(path); err == nil {
@@ -188,7 +188,7 @@ func (l Library) saveCurrentMachine(savePath, name string) (string, error) {
 	}
 	raw, machineName, ok := currentMachineRecord(data, strings.TrimSpace(name))
 	if !ok {
-		return "", fmt.Errorf("現在の機体データが読み取れませんでした")
+		return "", fmt.Errorf(tr("現在の機体データが読み取れませんでした"))
 	}
 	finalName, _, _ := fstringName(raw, 4)
 	_ = machineName
@@ -209,7 +209,7 @@ func (l Library) saveCurrentMachine(savePath, name string) (string, error) {
 		return "", err
 	}
 	if n, _, ok := fstringName(check, 4); !ok || n != finalName {
-		return "", fmt.Errorf("保存後の検証に失敗しました")
+		return "", fmt.Errorf(tr("保存後の検証に失敗しました"))
 	}
 	extractDetail(check)
 	return finalName, nil
@@ -265,12 +265,12 @@ func decalSlots(raw []byte) []decalSlot {
 	bps := bpBlocks(raw)
 	var out []decalSlot
 	for _, m := range decalPathRe.FindAllSubmatchIndex(raw, -1) {
-		tex, kind := "", "デカール"
+		tex, kind := "", tr("デカール")
 		if m[2] >= 0 {
 			tex = string(raw[m[2]:m[3]])
 		} else {
 			tex = string(raw[m[4]:m[5]])
-			kind = "コーションマーク"
+			kind = tr("コーションマーク")
 		}
 		fi := bytes.Index(raw[m[0]:], []byte("FlatNormal.FlatNormal"))
 		if fi < 0 {
@@ -307,10 +307,10 @@ func decalDisplay(raw []byte) []string {
 		if d.part != "" {
 			prefix = d.part + " "
 		}
-		lines = append(lines, fmt.Sprintf("%s%s%d %s ／ 色 #%02X%02X%02X ／ 濃度%d",
+		lines = append(lines, fmt.Sprintf(tr("%s%s%d %s ／ 色 #%02X%02X%02X ／ 濃度%d"),
 			prefix, d.kind, counts[key], d.tex, raw[off+2], raw[off+1], raw[off],
 			int(float64(raw[off+3])/255*100+0.5)))
 	}
-	lines = append(lines, "※位置・回転・スケール・DEPTH・エミッシブ・メタリック・ラフネス・質感上書きは未確認のため表示・編集できません。デフォルトのままのデカールはセーブに記録されないため表示されません（追加・変更した分のみ表示されます）。")
+	lines = append(lines, tr("※位置・回転・スケール・DEPTH・エミッシブ・メタリック・ラフネス・質感上書きは未確認のため表示・編集できません。デフォルトのままのデカールはセーブに記録されないため表示されません（追加・変更した分のみ表示されます）。"))
 	return lines
 }
