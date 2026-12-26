@@ -1160,7 +1160,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.33"
+const appVersion = "v1.0.34"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
@@ -1214,7 +1214,7 @@ body.listView .card img{width:150px;height:35px}
 select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;border-radius:4px}
 .modal .box.wide{max-width:880px}
 </style></head><body>
-<div id="version">バージョン __VERSION__<br><label>言語 / Language: <select id="langSelect" onchange="setLanguage(this.value)"><option value="ja">日本語</option><option value="en">English</option><option value="zh-Hant">繁體中文</option></select></label><br><label><input type="checkbox" id="detailToggle" onchange="toggleDetail()"> もっと詳しく表示する</label></div>
+<div id="version"><span id="versionLabel">バージョン</span> __VERSION__<br><label>言語 / Language: <select id="langSelect" onchange="setLanguage(this.value)"><option value="ja">日本語</option><option value="en">English</option><option value="zh-Hant">繁體中文</option></select></label><br><label><input type="checkbox" id="detailToggle" onchange="toggleDetail()"> もっと詳しく表示する</label></div>
 <h1>ガンブレ4 設計図ライブラリ</h1>
 <div>セーブ: <input type="text" id="savePath">
 <button onclick="document.getElementById('saveFile').click()">参照…</button>
@@ -1274,7 +1274,7 @@ function applyStaticI18n(){
   document.querySelectorAll('[placeholder]').forEach(el=>{el.placeholder=t(el.placeholder);});
   document.querySelectorAll('[title]').forEach(el=>{el.title=t(el.title);});
 }
-let entries=[], saveList=[], selected=new Set();
+let entries=[], saveList=[];
 let selSaveBP=new Set(), selLibBP=new Set(), selSaveDio=new Set(), selLibDio=new Set();
 // 「まとめて選択」モード（v1.0.20でセクション単位に変更）。
 // 各セクションの「まとめて選択」を押した間だけ、そのセクションの
@@ -1422,7 +1422,6 @@ async function refresh(){
   // 陳腐化した一括選択を描画前に剪定する。Set自体は差し替えず
   // 中身だけ消す（差し替えると描画済みカードと参照がずれる）。
   const prune=(set,valid)=>{for(const v of [...set])if(!valid(v))set.delete(v);};
-  prune(selected,f=>entries.some(e=>e.file===f));
   prune(selLibBP,f=>entries.some(e=>e.file===f));
   prune(selLibDio,f=>(d.libDioramas||[]).some(x=>(x.file||x)===f));
   prune(selSaveBP,i=>i<saveList.length);
@@ -1557,15 +1556,6 @@ async function bulkLibDio(mode){
 async function doImport(){
   const d=await post('/api/import',{savePath:document.getElementById('savePath').value});
   alert(d.error?(t('エラー: ')+d.error):(t('取り込み完了: 新規 ')+(d.added||[]).length+t('件、重複スキップ ')+(d.skipped||[]).length+t('件')));
-  refresh();
-}
-async function doExport(){
-  if(selected.size===0){alert(t('書き戻す設計図を選択してください'));return;}
-  if(selected.size>50){alert(t('選択は最大50件までです（現在')+selected.size+t('件）'));return;}
-  if(!confirm(t('選択した')+selected.size+t('件をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？')))return;
-  const files=entries.filter(e=>selected.has(e.file)).map(e=>e.file);
-  const d=await post('/api/export',{savePath:document.getElementById('savePath').value,files});
-  alert(d.error?(t('エラー: ')+d.error):(t('書き戻し完了\nバックアップ: ')+d.backup));
   refresh();
 }
 async function pickSave(input){
@@ -1895,6 +1885,10 @@ async function deleteBackupIdx(i){
   if(r.error)alert(t('エラー: ')+r.error);
   showBackups();
 }
+// v1.0.34: 静的UIの翻訳と言語セレクタの現在値表示を初期化時に行う。
+// v1.0.32/v1.0.33 では applyStaticI18n が未呼び出しで、言語を切り替えても
+// 静的UIが日本語のままでセレクタも日本語表示に戻って見えた。
+applyStaticI18n();
 applyView();
 applySections();
 
