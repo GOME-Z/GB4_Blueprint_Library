@@ -182,7 +182,7 @@ func listBackups(libFolder, savePath string) []backupItem {
 		}
 		out = append(out, backupItem{
 			ID: rel, Name: name, Date: info.ModTime().Format("2006/01/02 15:04:05"),
-			Size: info.Size(), Op: backupOpLabel(name), Path: path, mtime: info.ModTime(),
+			Size: info.Size(), Op: tr(backupOpLabel(name)), Path: path, mtime: info.ModTime(),
 		})
 		return nil
 	})
