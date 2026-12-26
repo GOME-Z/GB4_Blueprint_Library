@@ -464,3 +464,15 @@ included).
   automatically when the config is loaded (other settings are kept).
 - `part_names.csv` remains unbundled, as before. Prepare your own if
   you need it (see "Part-name CSV" above).
+
+### v1.0.34 Language switching fix
+
+- Fixed a bug where switching the language appeared to revert to
+  Japanese: the language itself was saved, but the static UI text was
+  never translated and the language selector kept showing Japanese.
+  The static UI (headings, buttons, notes, placeholders, version
+  label) is now translated on load and the selector shows the current
+  language.
+- The "operation" column in Backup management is now shown in the
+  selected language as well.
+- `part_names.csv` remains unbundled, as before.
