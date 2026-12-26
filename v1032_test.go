@@ -72,7 +72,8 @@ func TestPartNamesI18n(t *testing.T) {
 func TestNormalizeLang(t *testing.T) {
 	for in, want := range map[string]string{
 		"": langJA, "ja": langJA, "en": langEN, "zh-Hant": langZHHant,
-		"zh-TW": langZHHant, "fr": langJA,
+		"zh-TW": langZHHant, "zh-Hans": langZHHans, "zh-CN": langZHHans,
+		"zh-SG": langZHHans, "fr": langJA, "zh": langJA,
 	} {
 		if got := normalizeLang(in); got != want {
 			t.Errorf("normalizeLang(%q) = %q, want %q", in, got, want)
