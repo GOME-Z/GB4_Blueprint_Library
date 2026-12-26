@@ -1,9 +1,10 @@
 package main
 
-// v1.0.25: GitHub Check Update（プライベートリポジトリ対応）。
-// 利用者が自分のGitHubトークンを設定し、Releases APIで最新版を確認する。
-// トークンは config.json にローカル保存し、送信先は api.github.com のみ。
-// ダウンロードはEXEと同じフォルダへ保存するだけで、自動置き換えはしない。
+// v1.0.25: GitHub Check Update。
+// v1.0.33: リポジトリ公開に伴い、認証なしで公開Releases APIを叩く方式に
+// 変更した。認証情報の設定・保存・送信は行わない。
+// 未認証アクセスにはGitHub側のレート制限があるため、制限時はその旨を
+// 選択言語で表示する。
 
 import (
 	"encoding/json"
@@ -18,8 +19,6 @@ import (
 )
 
 const updateRepo = "GOME-Z/GB4_Blueprint_Library"
-
-func githubToken() string { return loadAppConfig().GitHubToken }
 
 func parseVersion(v string) []int {
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
@@ -67,11 +66,26 @@ func ghRequest(method, url, accept string) (*http.Response, error) {
 	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if t := githubToken(); t != "" {
-		req.Header.Set("Authorization", "Bearer "+t)
-	}
+	req.Header.Set("User-Agent", "GB4_Blueprint_Library/"+appVersion)
 	client := &http.Client{Timeout: 60 * time.Second}
 	return client.Do(req)
+}
+
+// githubAPIError はGitHub APIのエラー応答を選択言語の文言にする。
+// 未認証アクセスのレート制限（403/429、残回数0、または応答文中の
+// "rate limit"）は、時間をおいて再試行するよう案内する。
+func githubAPIError(resp *http.Response) error {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+	rateLimited := resp.StatusCode == 429 ||
+		resp.Header.Get("X-RateLimit-Remaining") == "0" ||
+		strings.Contains(strings.ToLower(string(body)), "rate limit")
+	if rateLimited && (resp.StatusCode == 403 || resp.StatusCode == 429) {
+		return fmt.Errorf(tr("GitHub APIのレート制限に達しました。しばらく待ってから再度お試しください（%d）"), resp.StatusCode)
+	}
+	if resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404 {
+		return fmt.Errorf(tr("GitHubにアクセスできませんでした（%d）。ネットワーク接続を確認してください"), resp.StatusCode)
+	}
+	return fmt.Errorf(tr("GitHub APIエラー: %d"), resp.StatusCode)
 }
 
 func fetchLatestRelease() (*ghRelease, error) {
@@ -80,11 +94,8 @@ func fetchLatestRelease() (*ghRelease, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404 {
-		return nil, fmt.Errorf(tr("GitHubにアクセスできませんでした（%d）。プライベートリポジトリのため、トークン設定を確認してください"), resp.StatusCode)
-	}
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf(tr("GitHub APIエラー: %d"), resp.StatusCode)
+		return nil, githubAPIError(resp)
 	}
 	var rel ghRelease
 	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
@@ -94,29 +105,11 @@ func fetchLatestRelease() (*ghRelease, error) {
 }
 
 func registerUpdateHandlers(mux *http.ServeMux) {
-	mux.HandleFunc("/api/update-token", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "POST" {
-			var req struct{ Token string }
-			json.NewDecoder(r.Body).Decode(&req)
-			c := loadAppConfig()
-			c.GitHubToken = strings.TrimSpace(req.Token)
-			logInfof("GitHubトークン設定: 設定済み=%v（値自体は記録しません）", c.GitHubToken != "")
-			if err := saveAppConfig(c); err != nil {
-				json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
-				return
-			}
-		}
-		json.NewEncoder(w).Encode(map[string]any{"ok": true, "hasToken": githubToken() != ""})
-	})
 	mux.HandleFunc("/api/check-update", func(w http.ResponseWriter, r *http.Request) {
-		if githubToken() == "" {
-			json.NewEncoder(w).Encode(map[string]any{"error": tr("トークンが未設定です。プライベートリポジトリのため、GitHubトークンを設定してください"), "hasToken": false})
-			return
-		}
 		rel, err := fetchLatestRelease()
 		if err != nil {
 			logErrorf("Check Update失敗 err=%v", err)
-			json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "hasToken": true})
+			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
 		logInfof("Check Update: 現在=%s 最新=%s 更新あり=%v", appVersion, rel.TagName, versionNewer(rel.TagName, appVersion))
@@ -144,7 +137,7 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{
-			"ok": true, "hasToken": true, "current": appVersion,
+			"ok": true, "current": appVersion,
 			"latest": rel.TagName, "updateAvailable": versionNewer(rel.TagName, appVersion),
 			"assetName": assetName, "assetId": assetID, "assetSize": assetSize,
 			"htmlUrl": rel.HTMLURL,
@@ -169,7 +162,9 @@ func registerUpdateHandlers(mux *http.ServeMux) {
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != 200 {
-			json.NewEncoder(w).Encode(map[string]any{"error": fmt.Sprintf(tr("ダウンロードに失敗しました: %d"), resp.StatusCode)})
+			err := githubAPIError(resp)
+			logErrorf("更新ダウンロード失敗 asset=%s err=%v", req.AssetName, err)
+			json.NewEncoder(w).Encode(map[string]any{"error": fmt.Sprintf(tr("ダウンロードに失敗しました: %s"), err.Error())})
 			return
 		}
 		dir := "."
