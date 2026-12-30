@@ -511,15 +511,23 @@ included).
   saving the current Gunpla to the library **without first saving
   it as a blueprint in-game**, then writing that library file back
   to the save, inserted a skill-name field that blueprints do not
-  have, shifting everything after it. The skill name is now removed
-  when the current Gunpla is converted, so the record matches the
-  blueprint format. (Acceptance of the converted record in-game is
-  still to be confirmed on a real machine; the automatic backup
-  taken before write-back remains your safety net.)
-- If the current Gunpla has no motion set (or its tail cannot be
-  converted safely), it can still be saved to the library, but
-  writing it back is blocked and the reason is shown in the UI.
-  Please save it as a blueprint in-game first, then import it.
+  have, shifting everything after it.
+- A current Gunpla **without decals/caution marks** is now
+  converted by removing that skill name; in many sample saves the
+  converted body is byte-identical to the body of a blueprint saved
+  in-game, so write-back is allowed (the automatic backup taken
+  before write-back remains your safety net).
+- A current Gunpla **with decals/caution marks**, with no motion
+  set, or whose tail cannot be converted safely, can still be
+  saved to the library, but writing it back is blocked and the
+  reason is shown in the UI. Equivalence of the decal data with
+  the blueprint format is not proven for the reported case, so
+  this is blocked on the safe side. Please save it as a blueprint
+  in-game first, then import it. Blueprints saved in-game that
+  contain decals are unaffected and can be written back as before.
+  The origin of library files synthesized from the current Gunpla
+  is recorded in a sidecar file (`<name>.gb4bp.origin.json`); the
+  `.gb4bp` format itself is unchanged.
 - Library files created by older versions from the current Gunpla
   are now detected before write-back (single and bulk; if any one
   file is invalid, nothing is written) and blocked with an
