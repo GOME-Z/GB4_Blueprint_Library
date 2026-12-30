@@ -404,6 +404,7 @@ type Entry struct {
 	Weather    []string    `json:"weather,omitempty"`
 	Decal      []string    `json:"decal,omitempty"`
 	Flags      string      `json:"flags,omitempty"`
+	Warning    string      `json:"warning,omitempty"` // 書き戻し不可の理由（v1.0.36）
 	EditFields []EditField `json:"editFields,omitempty"`
 }
 
@@ -431,6 +432,9 @@ func (l Library) entries(withThumb bool) ([]Entry, error) {
 		ticks := i64(raw, 8+nameBytes+4)
 		e := Entry{File: filepath.Base(p), Name: name, Saved: ticksToStr(ticks),
 			Ticks: ticks, Size: len(raw)}
+		if err := validateBlueprintRecordForWriteBack(raw); err != nil {
+			e.Warning = tr("書き戻し不可（現在の機体由来の旧ファイルの可能性）")
+		}
 		applyDetail(&e, raw, true)
 		if !withThumb {
 			e.Thumb = ""
@@ -503,6 +507,15 @@ func freeBlueprintIndexes(sec Section, n int) []int {
 	return out
 }
 
+// recordsInFileOrder は表示用に番号順へ並んだレコードを、セーブ内の
+// 元の並び順（開始位置順）に戻す。削除・書き戻しで既存レコードの
+// 並びを変えないため（v1.0.36。往復でセーブ全体がバイト一致する）。
+func recordsInFileOrder(records []Record) []Record {
+	out := append([]Record{}, records...)
+	sort.Slice(out, func(a, b int) bool { return out[a].Start < out[b].Start })
+	return out
+}
+
 // buildExportedSave は既存レコードをそのまま（スロット番号保持）残し、
 // 新規レコードに空き番号を割り当ててセーブ全体を組み立て、再パースで
 // 件数・名前・スロット番号を検証する。
@@ -516,7 +529,7 @@ func buildExportedSave(data []byte, sec Section, newRaws [][]byte) ([]byte, []in
 		index int
 	}
 	var expect []expectRec
-	for _, rec := range sec.Records {
+	for _, rec := range recordsInFileOrder(sec.Records) {
 		expect = append(expect, expectRec{rec.Name, rec.Index})
 		out.Write(data[rec.Start:rec.End])
 	}
@@ -561,7 +574,9 @@ func buildDeletedSave(data []byte, sec Section, sortedPos int) ([]byte, Record, 
 			continue
 		}
 		expect = append(expect, rec)
-		out.Write(data[rec.Start:rec.End]) // スロット番号はそのまま保持
+	}
+	for _, rec := range recordsInFileOrder(expect) {
+		out.Write(data[rec.Start:rec.End]) // スロット番号・並び順はそのまま保持
 	}
 	out.Write(data[sec.SectionEnd:])
 	check, diag, err := locateSectionDiag(out.Bytes())
@@ -595,6 +610,8 @@ func (l Library) exportToSave(savePath string, files []string) (backup string, e
 		logErrorf("設計図書き戻し: %v", err)
 		return "", err
 	}
+	// 書き戻し前に全件検証する。1件でも不正なら全体を止め、
+	// セーブには触らない（単体・一括とも。v1.0.36）。
 	var newRaws [][]byte
 	var names []string
 	for _, fn := range files {
@@ -604,14 +621,30 @@ func (l Library) exportToSave(savePath string, files []string) (backup string, e
 			logErrorf("設計図書き戻し: ライブラリファイル読込失敗 file=%s err=%v", filepath.Base(fn), err)
 			return "", err
 		}
-		name, _, _ := fstringName(raw, 4)
-		names = append(names, name)
-		// 旧バージョンで日本語名がUTF-8（正の長さ）で書かれた
-		// ライブラリ設計図も、書き戻し時にゲーム形式（UTF-16負長）へ直す
-		if fixed, err := renameRecord(raw, name); err == nil {
-			raw = fixed
+		name, _, ok := fstringName(raw, 4)
+		if !ok {
+			err := writeBackBlockedError("", fmt.Errorf(tr("ヘッダーまたはサムネイルが壊れています")))
+			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
+			return "", err
 		}
-		newRaws = append(newRaws, raw)
+		if err := validateBlueprintRecordForWriteBack(raw); err != nil {
+			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
+			return "", err
+		}
+		// 旧バージョンで日本語名がUTF-8（正の長さ）で書かれた
+		// ライブラリ設計図も、書き戻し時にゲーム形式（UTF-16負長）へ直す。
+		// 失敗を握り潰さず全体を止める。
+		fixed, err := renameRecord(raw, name)
+		if err != nil {
+			logErrorf("設計図書き戻し: 名前正規化失敗 file=%s err=%v", filepath.Base(fn), err)
+			return "", err
+		}
+		if err := validateBlueprintRecordForWriteBack(fixed); err != nil {
+			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
+			return "", err
+		}
+		names = append(names, name)
+		newRaws = append(newRaws, fixed)
 	}
 	out, assigned, err := buildExportedSave(data, sec, newRaws)
 	if err != nil {
@@ -1225,7 +1258,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.35"
+const appVersion = "v1.0.36"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
@@ -1527,9 +1560,10 @@ function renderCurrent(e){
     const name=prompt(t('ライブラリに保存する設計図名'),e.name);
     if(name===null)return;
     const r=await post('/api/current-save',{name});
-    alert(r.error?(t('エラー: ')+r.error):(t('ライブラリに保存しました: ')+r.name));
+    alert(r.error?(t('エラー: ')+r.error):(t('ライブラリに保存しました: ')+r.name+(r.warning?('\n'+r.warning):'')));
     refresh();
   };
+  if(e.warning){const w=document.createElement('div');w.className='note';w.textContent=e.warning;div.appendChild(w);}
   div.dataset.search=e.name+' '+((e.parts||[]).join(' '));
   g.appendChild(div);
 }
@@ -1570,6 +1604,7 @@ function render(){
       if(!confirm(t('設計図「')+e.name+t('」をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？')))return;
       const d=await post('/api/export',{savePath:document.getElementById('savePath').value,files:[e.file]});
       alert(d.error?(t('エラー: ')+d.error):(t('書き戻し完了\nバックアップ: ')+d.backup)); refresh();};
+    if(e.warning){const w=document.createElement('div');w.className='note';w.textContent=e.warning;div.appendChild(w);const wb=div.querySelector('.write');if(wb){wb.disabled=true;wb.title=e.warning;}}
     div.dataset.search=e.name+' '+((e.parts||[]).join(' ')); makeSelectable(div,'libBP',selLibBP,e.file);
     div.querySelector('.name').textContent=e.name;
     g.appendChild(div);
@@ -2555,12 +2590,12 @@ func serve(lib Library) error {
 	mux.HandleFunc("/api/current-save", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Name string }
 		json.NewDecoder(r.Body).Decode(&req)
-		name, err := lib.saveCurrentMachine(defaultSavePath(), req.Name)
+		name, warning, err := lib.saveCurrentMachine(defaultSavePath(), req.Name)
 		if err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"ok": true, "name": name})
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "name": name, "warning": warning})
 	})
 	mux.HandleFunc("/api/share-export", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
