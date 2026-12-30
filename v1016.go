@@ -74,10 +74,20 @@ func machineNameBefore(data []byte, thumbStart int) (string, int) {
 
 // 現在の機体を設計図レコード形式に組み立てる（表示・ライブラリ保存用）
 func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
+	raw, machineName, _, ok := currentMachineRecordEx(data, name)
+	return raw, machineName, ok
+}
+
+// currentMachineRecordEx は writable（セーブへ書き戻してよい形か）も返す。
+// モーション直前のスキル名FStringを除去できた場合だけ writable=true。
+// モーション無し・除去位置が曖昧な場合は本体を推測で直さず
+// writable=false のまま組み立てる（ライブラリ保存は可、書き戻しは
+// validateBlueprintRecordForWriteBack で止まる。v1.0.36）。
+func currentMachineRecordEx(data []byte, name string) ([]byte, string, bool, bool) {
 	sec, diag, err := locateSectionDiag(data)
 	if err != nil {
 		logErrorf("現在の機体: セクション検出失敗のため読めません %s err=%v", diag, err)
-		return nil, "", false
+		return nil, "", false, false
 	}
 	limit := sec.CountOff - 4
 	if limit <= 0 || limit > len(data) {
@@ -86,7 +96,7 @@ func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
 	thumbStart, thumbSize := findCurrentThumb(data, limit)
 	if thumbStart < 0 {
 		logErrorf("現在の機体: サムネイルが見つかりません limit=%d", limit)
-		return nil, "", false
+		return nil, "", false, false
 	}
 	machineName, machineNameBytes := machineNameBefore(data, thumbStart)
 	if name == "" {
@@ -112,7 +122,7 @@ func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
 	}
 	if gunplaStart < 0 || gunplaStart >= thumbStart {
 		logErrorf("現在の機体: 本体開始位置が見つかりません gunplaStart=%d thumbStart=%d", gunplaStart, thumbStart)
-		return nil, "", false
+		return nil, "", false, false
 	}
 	// ガンプラ本体の終端: motion_ 文字列の後の
 	// [01 00 00 00][37 00 00 00][00 00 ff ff 00] まで
@@ -133,9 +143,13 @@ func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
 			gunplaEnd -= 4 + machineNameBytes
 		}
 		if gunplaEnd <= gunplaStart {
-			return nil, "", false
+			return nil, "", false, false
 		}
 	}
+	// モーション直前のスキル名FStringを除去して正規形にする（v1.0.36）。
+	// フォールバック経路（モーション無し）は尾部が正規形にならないため
+	// writable=false になる。
+	normalized, writable := normalizeCurrentMachineBody(data[gunplaStart:gunplaEnd])
 	// 設計図レコードを組み立てる
 	var out bytes.Buffer
 	binary.Write(&out, binary.LittleEndian, int32(7))
@@ -146,15 +160,15 @@ func currentMachineRecord(data []byte, name string) ([]byte, string, bool) {
 	binary.Write(&out, binary.LittleEndian, int32(thumbSize))
 	out.Write(data[thumbStart : thumbStart+thumbSize])
 	out.Write(blueprintBodyHeader)
-	out.Write(data[gunplaStart:gunplaEnd])
+	out.Write(normalized)
 	out.WriteByte(0x20) // 設計図ボディの末尾バイト
 	raw := out.Bytes()
 	if _, ok := parseHeader(raw, 0, -1); !ok {
 		logErrorf("現在の機体: 組み立てたレコードのヘッダ検証失敗 name=%q size=%d", name, len(raw))
-		return nil, "", false
+		return nil, "", false, false
 	}
-	logInfof("現在の機体読込成功 name=%q size=%d", name, len(raw))
-	return raw, machineName, true
+	logInfof("現在の機体読込成功 name=%q size=%d 書き戻し可=%v", name, len(raw), writable)
+	return raw, machineName, writable, true
 }
 
 // 現在の機体の表示用Entry（編集フィールドは付けない＝表示のみ）
@@ -163,7 +177,7 @@ func currentMachineEntry(path string) *Entry {
 	if err != nil {
 		return nil
 	}
-	raw, machineName, ok := currentMachineRecord(data, "")
+	raw, machineName, writable, ok := currentMachineRecordEx(data, "")
 	if !ok {
 		return nil
 	}
@@ -176,43 +190,51 @@ func currentMachineEntry(path string) *Entry {
 		saved = st.ModTime().Format("2006/01/02 15:04")
 	}
 	e := &Entry{Name: name, Saved: saved, Size: len(raw)}
+	if !writable {
+		e.Warning = currentMachineWarning()
+	}
 	applyDetail(e, raw, false)
 	return e
 }
 
-// 現在の機体をライブラリに設計図として保存する（セーブ自体は変更しない）
-func (l Library) saveCurrentMachine(savePath, name string) (string, error) {
+// 現在の機体をライブラリに設計図として保存する（セーブ自体は変更しない）。
+// 書き戻し不可の形でも保存自体は行い、warning で理由を返す（v1.0.36）。
+func (l Library) saveCurrentMachine(savePath, name string) (string, string, error) {
 	data, err := os.ReadFile(savePath)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	raw, machineName, ok := currentMachineRecord(data, strings.TrimSpace(name))
+	raw, machineName, writable, ok := currentMachineRecordEx(data, strings.TrimSpace(name))
 	if !ok {
-		return "", fmt.Errorf(tr("現在の機体データが読み取れませんでした"))
+		return "", "", fmt.Errorf(tr("現在の機体データが読み取れませんでした"))
+	}
+	warning := ""
+	if !writable {
+		warning = currentMachineWarning()
 	}
 	finalName, _, _ := fstringName(raw, 4)
 	_ = machineName
 	if err := os.MkdirAll(l.Folder, 0o755); err != nil {
-		return "", err
+		return "", "", err
 	}
 	path := filepath.Join(l.Folder, normalizedHash(raw)+".gb4bp")
 	if _, err := os.Stat(path); err == nil {
-		return finalName, nil // 同じ内容が既にライブラリにある
+		return finalName, warning, nil // 同じ内容が既にライブラリにある
 	}
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
-		return "", err
+		return "", "", err
 	}
 	clearDeletedLibraryFile(l.Folder, filepath.Base(path))
 	// 再パース検証
 	check, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if n, _, ok := fstringName(check, 4); !ok || n != finalName {
-		return "", fmt.Errorf(tr("保存後の検証に失敗しました"))
+		return "", "", fmt.Errorf(tr("保存後の検証に失敗しました"))
 	}
 	extractDetail(check)
-	return finalName, nil
+	return finalName, warning, nil
 }
 
 // ---- デカール（判明分のみ表示・編集） ----
