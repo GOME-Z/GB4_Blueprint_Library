@@ -504,3 +504,33 @@ included).
 - In the detail view, Builder's Part tabs are now labelled only
   `BP1`–`BP8`; the part name is shown inside the tab only.
 - `part_names.csv` remains unbundled, as before.
+
+### v1.0.36 Current-Gunpla save corruption fix (important)
+
+- Fixed a bug that could make the whole save unreadable in-game:
+  saving the current Gunpla to the library **without first saving
+  it as a blueprint in-game**, then writing that library file back
+  to the save, inserted a skill-name field that blueprints do not
+  have, shifting everything after it. The skill name is now removed
+  when the current Gunpla is converted, so the record matches the
+  blueprint format. (Acceptance of the converted record in-game is
+  still to be confirmed on a real machine; the automatic backup
+  taken before write-back remains your safety net.)
+- If the current Gunpla has no motion set (or its tail cannot be
+  converted safely), it can still be saved to the library, but
+  writing it back is blocked and the reason is shown in the UI.
+  Please save it as a blueprint in-game first, then import it.
+- Library files created by older versions from the current Gunpla
+  are now detected before write-back (single and bulk; if any one
+  file is invalid, nothing is written) and blocked with an
+  explanation, instead of corrupting the save. They are not
+  repaired automatically: save the Gunpla as a blueprint in-game
+  and import that instead.
+- If you already wrote such a file back and the game can no longer
+  read the save, restore the automatic backup taken just before
+  that write-back (Backup management in this tool, under
+  `library\backups\<date>\`). If Steam Cloud asks, choose the
+  local version.
+- Deleting / writing back blueprints no longer reorders the
+  existing records in the save.
+- `part_names.csv` remains unbundled, as before.
