@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"os"
 )
 
 // ---- 現在の機体由来レコードの破損防止（v1.0.36） ----
@@ -27,6 +29,14 @@ import (
 // （PL_INIT FString／Noneトレーラー）を含む本体は書き戻しを止める。
 // 自動修復はしない（除去後の実機受理が未確認のため、旧ファイルは
 // ゲーム内で設計図として保存し直してもらう）。
+//
+// デカール／コーションマーク（本体内の投影zstd）を含む現在の機体は、
+// s_ 除去後も書き戻しを禁止する。失敗事例そのものがデカール付きで、
+// その機体のデカール配列が設計図形式と等価か証明できていないため。
+// デカール無しの場合は、実サンプル多数で s_ 除去後の本体がゲーム保存
+// 設計図の本体とバイト一致することを確認済みのため許可する。
+// 正規のデカール付き設計図（ゲーム保存・取り込み）は従来通り許可する
+// （特徴だけでは合成品と区別できないため、出自サイドカーで管理する）。
 
 // skillFStringBefore は flagStart の直前で終わる s_ で始まるFString
 // （[長さ4][s_... \0]）の候補を構造的に探す。単なる文字列検索ではなく、
@@ -168,6 +178,10 @@ func validateBlueprintRecordForWriteBack(raw []byte) error {
 		return writeBackBlockedError(name,
 			fmt.Errorf(tr("ヘッダーまたはサムネイルが壊れています")))
 	}
+	if !bytes.HasPrefix(body, blueprintBodyHeader) {
+		return writeBackBlockedError(name,
+			fmt.Errorf(tr("本体の先頭が設計図の形式になっていません")))
+	}
 	if err := validateBlueprintBody(body); err != nil {
 		return writeBackBlockedError(name, err)
 	}
@@ -187,7 +201,20 @@ func writeBackBlockedError(name string, reason error) error {
 // スキル名が無い場合も尾部が正規形なら writable=true。
 // それ以外（モーション無し・曖昧・尾部不正）は本体を変えず
 // writable=false（ライブラリ保存は可、書き戻しは検証で止まる）。
+// bodyHasDecalData は本体にデカール／コーションマークの投影データ
+// （パスまたはzstdフレーム）があるか。実サンプルでは両者は一致する。
+func bodyHasDecalData(body []byte) bool {
+	return bytes.Contains(body, []byte("/Game/Model/Decal/")) ||
+		bytes.Contains(body, []byte("/Game/Model/CautionMark/")) ||
+		bytes.Contains(body, zstdMagic)
+}
+
 func normalizeCurrentMachineBody(body []byte) (out []byte, writable bool) {
+	if bodyHasDecalData(body) {
+		// 等価証明が無いため s_ も除去せず、そのまま書き戻し不可にする
+		// （s_ が残ることで旧ファイル検査でも止まる）。
+		return body, false
+	}
 	withTail := append(append([]byte{}, body...), 0x20)
 	flagStart := blueprintTailFlagStart(withTail)
 	if flagStart < 0 {
@@ -214,5 +241,54 @@ func normalizeCurrentMachineBody(body []byte) (out []byte, writable bool) {
 
 // currentMachineWarning は書き戻し不可の現在の機体に対する警告文。
 func currentMachineWarning() string {
-	return tr("この機体はモーション未設定等のため、ライブラリに保存してもセーブへ書き戻せません。ゲーム内で設計図として保存してから取り込んでください。")
+	return tr("この機体はデカール付き／モーション未設定等のため、ライブラリに保存してもセーブへ書き戻せません。ゲーム内で設計図として保存してから取り込んでください。")
+}
+
+// ---- 出自サイドカー（v1.0.36） ----
+// 現在の機体から合成したライブラリファイルの出自を
+// <ファイル名>.origin.json に記録する。.gb4bp 自体の形式は変えないため
+// 旧バージョン互換は壊れない（旧版はサイドカーを無視する）。
+// writable=false の合成品は、本体検査を通っても書き戻しを止める。
+
+type libraryOrigin struct {
+	Origin   string `json:"origin"`
+	Writable bool   `json:"writable"`
+	Version  string `json:"version"`
+}
+
+func originSidecarPath(libraryFilePath string) string {
+	return libraryFilePath + ".origin.json"
+}
+
+func writeOriginSidecar(libraryFilePath string, writable bool) error {
+	data, err := json.Marshal(libraryOrigin{
+		Origin: "current-machine", Writable: writable, Version: appVersion})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(originSidecarPath(libraryFilePath), data, 0o644)
+}
+
+// originBlocksWriteBack はサイドカーが出自＝現在の機体で
+// 書き戻し不可と記録している場合に true。
+func originBlocksWriteBack(libraryFilePath string) bool {
+	data, err := os.ReadFile(originSidecarPath(libraryFilePath))
+	if err != nil {
+		return false
+	}
+	var o libraryOrigin
+	if err := json.Unmarshal(data, &o); err != nil {
+		return false
+	}
+	return o.Origin == "current-machine" && !o.Writable
+}
+
+func copyOriginSidecar(srcFile, dstFile string) {
+	if data, err := os.ReadFile(originSidecarPath(srcFile)); err == nil {
+		os.WriteFile(originSidecarPath(dstFile), data, 0o644)
+	}
+}
+
+func removeOriginSidecar(libraryFilePath string) {
+	os.Remove(originSidecarPath(libraryFilePath))
 }
