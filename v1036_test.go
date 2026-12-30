@@ -105,8 +105,9 @@ func TestNormalizeCurrentMachineBodySynthetic(t *testing.T) {
 	}
 }
 
-// 実物: 合成レコードが正規形になり、cannot の追加レコードとの差は
-// s_ FString 除去分（18バイト）だけであること。
+// 実物: デカール付き現在の機体（報告事例）は合成しても書き戻し不可で、
+// cannot の追加レコードも検証で弾かれること。差は s_ FString 分だけだが、
+// デカール配列の等価証明が無いため安全側で止める。
 func TestCurrentMachineSynthesisReal(t *testing.T) {
 	dir := testSavesDir(t)
 	before := readSave(t, dir, "GUNDAMBREAKER4-7ae26a02.sav")
@@ -114,11 +115,14 @@ func TestCurrentMachineSynthesisReal(t *testing.T) {
 		"GUNDAMBREAKER4_cannot_read_cur_to_lib_without_save_as_blueprint.sav")
 
 	raw, _, writable, ok := currentMachineRecordEx(before, "")
-	if !ok || !writable {
-		t.Fatalf("現在の機体合成失敗 ok=%v writable=%v", ok, writable)
+	if !ok {
+		t.Fatal("現在の機体合成失敗")
 	}
-	if err := validateBlueprintRecordForWriteBack(raw); err != nil {
-		t.Fatalf("合成レコードが書き戻し検証を通らない: %v", err)
+	if writable {
+		t.Fatal("デカール付き現在の機体が writable になっている")
+	}
+	if err := validateBlueprintRecordForWriteBack(raw); err == nil {
+		t.Fatal("デカール付き合成レコードが書き戻し検証を通ってしまった")
 	}
 	recs := sectionRecords(t, cannot)
 	if len(recs) != 6 {
@@ -130,20 +134,148 @@ func TestCurrentMachineSynthesisReal(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "書き戻せません") {
 		t.Fatalf("エラーメッセージが想定と違う: %v", err)
 	}
+	// 合成本体は cannot 追加レコード本体と同一（s_ を除去していない）
 	badBody, _, _ := recordBody(bad)
 	rawBody, _, _ := recordBody(raw)
-	if len(badBody)-len(rawBody) != 18 {
-		t.Fatalf("差が18バイトでない: bad=%d raw=%d", len(badBody), len(rawBody))
+	if !bytes.Equal(badBody, rawBody) {
+		t.Fatal("合成本体が cannot 追加レコード本体と一致しない")
 	}
-	// badBody から s_ FString を除くと rawBody と一致する
-	flagStart := blueprintTailFlagStart(badBody)
-	start, found, ambiguous := skillFStringBefore(badBody, flagStart)
-	if !found || ambiguous {
-		t.Fatalf("s_ 特定失敗 found=%v ambiguous=%v", found, ambiguous)
+	if !bodyHasDecalData(rawBody) {
+		t.Fatal("デカール検出ができていない")
 	}
-	removed := append(append([]byte{}, badBody[:start-4]...), badBody[flagStart:]...)
-	if !bytes.Equal(removed, rawBody) {
-		t.Fatal("s_ 除去後の本体が合成本体と一致しない")
+}
+
+// 実物: デカール無し現在の機体は s_ 除去後にゲーム保存設計図の本体と
+// バイト一致し、書き戻しもできること。正規のデカール付き設計図は
+// 従来通り書き戻せること。
+func TestDecalLessCurrentMachineWritable(t *testing.T) {
+	dir := testSavesDir(t)
+	data := readSave(t, dir, "GUNDAMBREAKER4-011a06c3.sav")
+	raw, _, writable, ok := currentMachineRecordEx(data, "")
+	if !ok || !writable {
+		t.Fatalf("デカール無し現在の機体が writable でない ok=%v writable=%v", ok, writable)
+	}
+	if err := validateBlueprintRecordForWriteBack(raw); err != nil {
+		t.Fatalf("合成レコードが検証を通らない: %v", err)
+	}
+	rawBody, _, _ := recordBody(raw)
+	found := false
+	for _, r := range sectionRecords(t, data) {
+		body, _, _ := recordBody(data[r.Start:r.End])
+		if bytes.Equal(body, rawBody) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("s_ 除去後の本体が正規設計図本体とバイト一致しない")
+	}
+	// ライブラリ保存（出自サイドカー付き）→ 書き戻し成功
+	libDir := t.TempDir()
+	lib := Library{Folder: libDir}
+	saveCopy := filepath.Join(t.TempDir(), "GUNDAMBREAKER4.sav")
+	if err := os.WriteFile(saveCopy, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, warning, err := lib.saveCurrentMachine(saveCopy, ""); err != nil || warning != "" {
+		t.Fatalf("ライブラリ保存失敗 warning=%q err=%v", warning, err)
+	}
+	entries, err := lib.entries(false)
+	if err != nil || len(entries) != 1 || entries[0].Warning != "" {
+		t.Fatalf("entries が想定と違う %+v err=%v", entries, err)
+	}
+	if _, err := os.Stat(originSidecarPath(filepath.Join(libDir, entries[0].File))); err != nil {
+		t.Fatalf("出自サイドカーが無い: %v", err)
+	}
+	if _, err := lib.exportToSave(saveCopy, []string{entries[0].File}); err != nil {
+		t.Fatalf("デカール無し合成品の書き戻し失敗: %v", err)
+	}
+	// 正規デカール付き設計図（他人のセーブ由来）は書き戻せる
+	other := readSave(t, dir, "GUNDAMBREAKER4-992448ae.sav")
+	lib2 := Library{Folder: t.TempDir()}
+	otherCopy := filepath.Join(t.TempDir(), "GUNDAMBREAKER4.sav")
+	if err := os.WriteFile(otherCopy, other, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := lib2.importFromSave(otherCopy); err != nil {
+		t.Fatal(err)
+	}
+	entries2, err := lib2.entries(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decalOK := false
+	for _, e := range entries2 {
+		raw2, err := os.ReadFile(filepath.Join(lib2.Folder, e.File))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _, _ := recordBody(raw2)
+		if bodyHasDecalData(body) && e.Warning == "" {
+			decalOK = true
+		}
+	}
+	if !decalOK {
+		t.Fatal("正規デカール付き設計図が全て警告になっている")
+	}
+}
+
+// 出自サイドカーが書き戻し不可なら本体検査を通っても止まり、
+// 複製にも引き継がれること。重複名の書き戻しとサムネイル破損検出も確認。
+func TestOriginSidecarAndMisc(t *testing.T) {
+	dir := testSavesDir(t)
+	hsu0 := readSave(t, dir, "GUNDAMBREAKER4_-_Copy__2.sav")
+	other := readSave(t, dir, "GUNDAMBREAKER4-992448ae.sav")
+	libDir := t.TempDir()
+	lib := Library{Folder: libDir}
+	saveCopy := filepath.Join(t.TempDir(), "GUNDAMBREAKER4.sav")
+	if err := os.WriteFile(saveCopy, hsu0, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	otherCopy := filepath.Join(t.TempDir(), "GUNDAMBREAKER4.sav")
+	if err := os.WriteFile(otherCopy, other, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := lib.importFromSave(otherCopy); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := lib.entries(false)
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("entries 失敗 err=%v", err)
+	}
+	good := entries[0].File
+	// 重複名: 同じファイルを2回書き戻すと同名2件・別スロットになる
+	if _, err := lib.exportToSave(saveCopy, []string{good, good}); err != nil {
+		t.Fatalf("重複名書き戻し失敗: %v", err)
+	}
+	out, _ := os.ReadFile(saveCopy)
+	recs := sectionRecords(t, out)
+	if len(recs) != 2 || recs[0].Name != recs[1].Name || recs[0].Index == recs[1].Index {
+		t.Fatalf("重複名の結果が想定と違う: %+v", recs)
+	}
+	// サイドカーで不可にすると止まる
+	if err := writeOriginSidecar(filepath.Join(libDir, good), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.exportToSave(saveCopy, []string{good}); err == nil {
+		t.Fatal("出自サイドカー不可でも書き戻せてしまった")
+	}
+	// 複製にも引き継がれる
+	newFile, _, err := lib.duplicate(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !originBlocksWriteBack(filepath.Join(libDir, newFile)) {
+		t.Fatal("複製に出自サイドカーが引き継がれていない")
+	}
+	// サムネイル破損は検証で弾く
+	raw, err := os.ReadFile(filepath.Join(libDir, good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, nameBytes, _ := fstringName(raw, 4)
+	raw[8+nameBytes+16+10] ^= 0xff
+	if err := validateBlueprintRecordForWriteBack(raw); err == nil {
+		t.Fatal("サムネイル破損が検証を通ってしまった")
 	}
 }
 
@@ -360,12 +492,14 @@ func TestNoMotionCurrentMachineBlocked(t *testing.T) {
 func TestV1036I18nAndUIWiring(t *testing.T) {
 	keys := []string{
 		"「%s」は書き戻せません（%s）。現在の機体由来の旧ファイルの可能性があります。ゲーム内で設計図として保存し直してから取り込んでください。",
-		"この機体はモーション未設定等のため、ライブラリに保存してもセーブへ書き戻せません。ゲーム内で設計図として保存してから取り込んでください。",
+		"この機体はデカール付き／モーション未設定等のため、ライブラリに保存してもセーブへ書き戻せません。ゲーム内で設計図として保存してから取り込んでください。",
 		"モーション直前にスキル名が残っています",
 		"本体の末尾が設計図の形式になっていません",
 		"現在の機体側のデータ（PL_INIT／トレーラー）が含まれています",
 		"ヘッダーまたはサムネイルが壊れています",
 		"書き戻し不可（現在の機体由来の旧ファイルの可能性）",
+		"本体の先頭が設計図の形式になっていません",
+		"現在の機体から合成された書き戻し不可のファイルです",
 	}
 	defer setLang(langJA)
 	for _, k := range keys {
