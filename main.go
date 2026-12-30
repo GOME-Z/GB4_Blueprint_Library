@@ -432,7 +432,8 @@ func (l Library) entries(withThumb bool) ([]Entry, error) {
 		ticks := i64(raw, 8+nameBytes+4)
 		e := Entry{File: filepath.Base(p), Name: name, Saved: ticksToStr(ticks),
 			Ticks: ticks, Size: len(raw)}
-		if err := validateBlueprintRecordForWriteBack(raw); err != nil {
+		if err := validateBlueprintRecordForWriteBack(raw); err != nil ||
+			originBlocksWriteBack(p) {
 			e.Warning = tr("書き戻し不可（現在の機体由来の旧ファイルの可能性）")
 		}
 		applyDetail(&e, raw, true)
@@ -628,6 +629,12 @@ func (l Library) exportToSave(savePath string, files []string) (backup string, e
 			return "", err
 		}
 		if err := validateBlueprintRecordForWriteBack(raw); err != nil {
+			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
+			return "", err
+		}
+		if originBlocksWriteBack(filepath.Join(l.Folder, filepath.Base(fn))) {
+			err := writeBackBlockedError(name,
+				fmt.Errorf(tr("現在の機体から合成された書き戻し不可のファイルです")))
 			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
 			return "", err
 		}
