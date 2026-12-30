@@ -3,7 +3,15 @@ package main
 // 翻訳辞書（日本語原文 -> {English, 繁體中文, 简体中文}）。v1.0.35で簡体を追加。
 // UI・詳細ラベル・エラーの全文字列。辞書にないものは日本語のまま。
 var i18nDict = map[string][3]string{
-	"\n「セーブから取り込む」で設計図を取り込めます。": {"\nUse \"Import from save\" to import blueprints.", "\n可使用「從存檔匯入」匯入設計圖。", "\n可使用「从存档导入」导入设计图。"},
+	"設計図": {"Blueprint", "設計圖", "设计图"},
+	"「%s」は書き戻せません（%s）。現在の機体由来の旧ファイルの可能性があります。ゲーム内で設計図として保存し直してから取り込んでください。": {"\"%s\" cannot be written back (%s). It may be an old file derived from the current Gunpla. Save it as a blueprint in-game first, then import it again.", "「%s」無法寫回（%s）。可能是由目前機體產生的舊檔案。請先在遊戲內將其儲存為設計圖，再重新匯入。", "「%s」无法写回（%s）。可能是由目前机体产生的旧文件。请先在游戏内将其保存为设计图，再重新导入。"},
+	"この機体はモーション未設定等のため、ライブラリに保存してもセーブへ書き戻せません。ゲーム内で設計図として保存してから取り込んでください。":  {"This Gunpla has no motion set (or a similar issue), so even if saved to the library it cannot be written back to the save. Save it as a blueprint in-game first, then import it.", "此機體未設定動作（或有類似問題），即使儲存至收藏庫也無法寫回存檔。請先在遊戲內將其儲存為設計圖，再匯入。", "此机体未设置动作（或有类似问题），即使保存至收藏库也无法写回存档。请先在游戏内将其保存为设计图，再导入。"},
+	"モーション直前にスキル名が残っています":               {"a skill name remains just before the motion", "動作之前殘留了技能名稱", "动作之前残留了技能名称"},
+	"本体の末尾が設計図の形式になっていません":              {"the end of the body is not in blueprint format", "本體末尾不是設計圖格式", "本体末尾不是设计图格式"},
+	"現在の機体側のデータ（PL_INIT／トレーラー）が含まれています": {"it contains current-Gunpla data (PL_INIT / trailer)", "包含目前機體側的資料（PL_INIT／尾部資料）", "包含目前机体侧的数据（PL_INIT／尾部数据）"},
+	"ヘッダーまたはサムネイルが壊れています":               {"the header or thumbnail is corrupted", "標頭或縮圖已損壞", "标头或缩略图已损坏"},
+	"書き戻し不可（現在の機体由来の旧ファイルの可能性）":         {"Cannot write back (may be an old file derived from the current Gunpla)", "無法寫回（可能是由目前機體產生的舊檔案）", "无法写回（可能是由目前机体产生的旧文件）"},
+	"\n「セーブから取り込む」で設計図を取り込めます。":         {"\nUse \"Import from save\" to import blueprints.", "\n可使用「從存檔匯入」匯入設計圖。", "\n可使用「从存档导入」导入设计图。"},
 	"\nログフォルダ: ": {"\nLog folder: ", "\n日誌資料夾：", "\n日志文件夹："},
 	"\n一覧でコピーの「詳細・編集」を開いて編集してください。": {"\nOpen \"Details / Edit\" for the copy in the list and edit it there.", "\n請在列表開啟副本的「詳細・編輯」進行編輯。", "\n请在列表打开副本的「详细・编辑」进行编辑。"},
 	" があります（現在 ": {" is available (current: ", " 已推出（目前版本 ", " 已推出（目前版本 "},
