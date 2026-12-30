@@ -221,7 +221,10 @@ func (l Library) shareExport(file string) (code, name string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	name, _, _ = fstringName(raw, 4)
+	name, _, ok := fstringName(raw, 4)
+	if !ok {
+		return "", "", fmt.Errorf(tr("設計図データが壊れています"))
+	}
 	code, err = shareCodeFromRecord(raw)
 	return code, name, err
 }
