@@ -76,6 +76,7 @@ func deleteLibraryFile(folder, name string) error {
 	if err := os.Remove(filepath.Join(folder, base)); err != nil {
 		return err
 	}
+	removeOriginSidecar(filepath.Join(folder, base))
 	return recordDeletedLibraryFile(folder, base)
 }
 
