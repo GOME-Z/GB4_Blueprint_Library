@@ -3,9 +3,11 @@ package main
 // 翻訳辞書（日本語原文 -> {English, 繁體中文, 简体中文}）。v1.0.35で簡体を追加。
 // UI・詳細ラベル・エラーの全文字列。辞書にないものは日本語のまま。
 var i18nDict = map[string][3]string{
+	"本体の先頭が設計図の形式になっていません":      {"the start of the body is not in blueprint format", "本體開頭不是設計圖格式", "本体开头不是设计图格式"},
+	"現在の機体から合成された書き戻し不可のファイルです": {"it is a non-writable file synthesized from the current Gunpla", "它是由目前機體合成的無法寫回檔案", "它是由目前机体合成的无法写回文件"},
 	"設計図": {"Blueprint", "設計圖", "设计图"},
-	"「%s」は書き戻せません（%s）。現在の機体由来の旧ファイルの可能性があります。ゲーム内で設計図として保存し直してから取り込んでください。": {"\"%s\" cannot be written back (%s). It may be an old file derived from the current Gunpla. Save it as a blueprint in-game first, then import it again.", "「%s」無法寫回（%s）。可能是由目前機體產生的舊檔案。請先在遊戲內將其儲存為設計圖，再重新匯入。", "「%s」无法写回（%s）。可能是由目前机体产生的旧文件。请先在游戏内将其保存为设计图，再重新导入。"},
-	"この機体はモーション未設定等のため、ライブラリに保存してもセーブへ書き戻せません。ゲーム内で設計図として保存してから取り込んでください。":  {"This Gunpla has no motion set (or a similar issue), so even if saved to the library it cannot be written back to the save. Save it as a blueprint in-game first, then import it.", "此機體未設定動作（或有類似問題），即使儲存至收藏庫也無法寫回存檔。請先在遊戲內將其儲存為設計圖，再匯入。", "此机体未设置动作（或有类似问题），即使保存至收藏库也无法写回存档。请先在游戏内将其保存为设计图，再导入。"},
+	"「%s」は書き戻せません（%s）。現在の機体由来の旧ファイルの可能性があります。ゲーム内で設計図として保存し直してから取り込んでください。":       {"\"%s\" cannot be written back (%s). It may be an old file derived from the current Gunpla. Save it as a blueprint in-game first, then import it again.", "「%s」無法寫回（%s）。可能是由目前機體產生的舊檔案。請先在遊戲內將其儲存為設計圖，再重新匯入。", "「%s」无法写回（%s）。可能是由目前机体产生的旧文件。请先在游戏内将其保存为设计图，再重新导入。"},
+	"この機体はデカール付き／モーション未設定等のため、ライブラリに保存してもセーブへ書き戻せません。ゲーム内で設計図として保存してから取り込んでください。": {"This Gunpla has decals / no motion set (or a similar issue), so even if saved to the library it cannot be written back to the save. Save it as a blueprint in-game first, then import it.", "此機體帶有貼紙／未設定動作（或有類似問題），即使儲存至收藏庫也無法寫回存檔。請先在遊戲內將其儲存為設計圖，再匯入。", "此机体带有贴纸／未设置动作（或有类似问题），即使保存至收藏库也无法写回存档。请先在游戏内将其保存为设计图，再导入。"},
 	"モーション直前にスキル名が残っています":               {"a skill name remains just before the motion", "動作之前殘留了技能名稱", "动作之前残留了技能名称"},
 	"本体の末尾が設計図の形式になっていません":              {"the end of the body is not in blueprint format", "本體末尾不是設計圖格式", "本体末尾不是设计图格式"},
 	"現在の機体側のデータ（PL_INIT／トレーラー）が含まれています": {"it contains current-Gunpla data (PL_INIT / trailer)", "包含目前機體側的資料（PL_INIT／尾部資料）", "包含目前机体侧的数据（PL_INIT／尾部数据）"},
