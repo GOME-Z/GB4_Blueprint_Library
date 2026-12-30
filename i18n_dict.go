@@ -3,6 +3,9 @@ package main
 // 翻訳辞書（日本語原文 -> {English, 繁體中文, 简体中文}）。v1.0.35で簡体を追加。
 // UI・詳細ラベル・エラーの全文字列。辞書にないものは日本語のまま。
 var i18nDict = map[string][3]string{
+	"「現在の機体をライブラリに保存」は一時停止中です。現在の機体から合成した設計図がゲーム保存の設計図と等価か証明できていないためです。ゲーム内で設計図として保存してから「セーブから取り込む」を使ってください。": {"\"Save current Gunpla to library\" is temporarily suspended, because it is not proven that a blueprint synthesized from the current Gunpla is equivalent to one saved in-game. Save it as a blueprint in-game first, then use \"Import from save\".", "「將目前機體儲存至收藏庫」暫停使用，因為尚未證明由目前機體合成的設計圖與遊戲內儲存的設計圖等價。請先在遊戲內將其儲存為設計圖，再使用「從存檔匯入」。", "「将目前机体保存至收藏库」暂停使用，因为尚未证明由目前机体合成的设计图与游戏内保存的设计图等价。请先在游戏内将其保存为设计图，再使用「从存档导入」。"},
+	"シェア機能は一時停止中です。シェア文字列も現在の機体からの合成と同じ経路を通るため、等価性が証明できるまで出力・取り込みとも停止しています。":                                  {"The share feature is temporarily suspended. Share strings go through the same synthesis path as the current Gunpla, so both export and import are stopped until equivalence is proven.", "分享功能暫停使用。分享字串與目前機體的合成走相同路徑，因此在等價性獲得證明之前，輸出與匯入均停止。", "分享功能暂停使用。分享字符串与目前机体的合成走相同路径，因此在等价性获得证明之前，输出与导入均停止。"},
+	"シェア機能は一時停止中です":             {"Share feature temporarily suspended", "分享功能暫停使用", "分享功能暂停使用"},
 	"本体の先頭が設計図の形式になっていません":      {"the start of the body is not in blueprint format", "本體開頭不是設計圖格式", "本体开头不是设计图格式"},
 	"現在の機体から合成された書き戻し不可のファイルです": {"it is a non-writable file synthesized from the current Gunpla", "它是由目前機體合成的無法寫回檔案", "它是由目前机体合成的无法写回文件"},
 	"設計図": {"Blueprint", "設計圖", "设计图"},
@@ -456,7 +459,7 @@ var i18nDict = map[string][3]string{
 	"飛行":        {"Flight", "飛行", "飞行"},
 	"黒錆":        {"Black Rust", "黑鏽", "黑锈"},
 	"（まだありません）": {"(none yet)", "（尚無）", "（尚无）"},
-	"（ライブラリの操作・詳細表示・シェア文字列はそのまま使えます）": {" (library actions, details, and share strings remain available)", "（收藏庫操作、詳細顯示與分享字串仍可使用）", "（收藏库操作、详细显示与分享字符串仍可使用）"},
+	"（ライブラリの操作・詳細表示はそのまま使えます）": {" (library actions and details remain available)", "（收藏庫操作與詳細顯示仍可使用）", "（收藏库操作与详细显示仍可使用）"},
 	"（ライブラリ内 ":                                              {"(in library: ", "（收藏庫內 ", "（收藏库内 "},
 	"（ログがまだありません）":                                          {"(no log yet)", "（尚無日誌）", "（尚无日志）"},
 	"（使用量 ":                                                 {"(used: ", "（使用量 ", "（使用量 "},
