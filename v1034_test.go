@@ -30,7 +30,7 @@ func TestApplyStaticI18nCalledAtInit(t *testing.T) {
 	if !strings.Contains(indexHTML, "sel.value=LANG") {
 		t.Fatal("言語セレクタへ現在言語を設定する処理がない")
 	}
-	if appVersion != "v1.0.35" {
+	if appVersion != "v1.0.36" {
 		t.Fatalf("appVersion = %q", appVersion)
 	}
 }
