@@ -219,9 +219,16 @@ func (l Library) saveCurrentMachine(savePath, name string) (string, string, erro
 	}
 	path := filepath.Join(l.Folder, normalizedHash(raw)+".gb4bp")
 	if _, err := os.Stat(path); err == nil {
-		return finalName, warning, nil // 同じ内容が既にライブラリにある
+		// 同じ内容が既にライブラリにある。出自だけ記録する。
+		if err := writeOriginSidecar(path, writable); err != nil {
+			return "", "", err
+		}
+		return finalName, warning, nil
 	}
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		return "", "", err
+	}
+	if err := writeOriginSidecar(path, writable); err != nil {
 		return "", "", err
 	}
 	clearDeletedLibraryFile(l.Folder, filepath.Base(path))
