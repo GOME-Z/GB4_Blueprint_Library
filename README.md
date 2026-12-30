@@ -542,3 +542,25 @@ included).
 - Deleting / writing back blueprints no longer reorders the
   existing records in the save.
 - `part_names.csv` remains unbundled, as before.
+
+### v1.0.37 Temporary suspension of current-Gunpla save and sharing
+
+- **"Save current Gunpla to library" is temporarily suspended.**
+  It is not yet proven that a blueprint synthesized from the
+  current Gunpla is equivalent to one saved in-game (see v1.0.36),
+  so the button is disabled with the reason shown, and the server
+  endpoint also rejects requests. The current Gunpla display and
+  details remain available. Please save the Gunpla as a blueprint
+  in-game first, then use "Import from save".
+- **The share feature is temporarily suspended** (both share-string
+  export and import, on the safe side), because share strings go
+  through the same synthesis path. Buttons are disabled with the
+  reason shown, and the server endpoints also reject requests.
+- Importing, writing back, deleting, duplicating, and editing
+  blueprints saved in-game work as before, as does the v1.0.36
+  validation that blocks old current-Gunpla-derived library files.
+- These features will be re-enabled once equivalence of
+  current-Gunpla-derived records (including decals) with in-game
+  blueprints is proven on real samples and write-back acceptance
+  is confirmed on a real machine.
+- `part_names.csv` remains unbundled, as before.
