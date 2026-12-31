@@ -595,21 +595,37 @@ func buildDeletedSave(data []byte, sec Section, sortedPos int) ([]byte, Record, 
 	return out.Bytes(), removed, nil
 }
 
+type exportResult struct {
+	Backup       string
+	Summary      string // GUID張り替え結果（成功件数＋失敗一覧）
+	Mismatch     int    // GUID不一致パーツ総数
+	NeedsConfirm bool   // 不一致があり、張り替え可否の確認待ち
+}
+
 func (l Library) exportToSave(savePath string, files []string) (backup string, err error) {
+	no := false
+	res, err := l.exportToSaveGUID(savePath, files, &no)
+	return res.Backup, err
+}
+
+// exportToSaveGUID は書き戻し本体。guidRemap が nil でGUID不一致がある
+// 場合は書き込まず NeedsConfirm を返す（Hsu指定フロー2）。false なら
+// そのまま、true なら張り替えて書き戻す。
+func (l Library) exportToSaveGUID(savePath string, files []string, guidRemap *bool) (exportResult, error) {
 	data, err := os.ReadFile(savePath)
 	if err != nil {
 		logErrorf("設計図書き戻し: セーブ読込失敗 path=%s err=%v", savePath, err)
-		return "", err
+		return exportResult{}, err
 	}
 	sec, diag, err := locateSectionDiag(data)
 	if err != nil {
 		logErrorf("設計図書き戻し: セクション検出失敗 path=%s %s err=%v", savePath, diag, err)
-		return "", err
+		return exportResult{}, err
 	}
 	if len(sec.Records)+len(files) > maxActive {
 		err := fmt.Errorf(tr("設計図スロットが足りません（セーブ内%d件＋書き戻し%d件、上限%d件）。先にあと%d件分削除してください"), len(sec.Records), len(files), maxActive, len(sec.Records)+len(files)-maxActive)
 		logErrorf("設計図書き戻し: %v", err)
-		return "", err
+		return exportResult{}, err
 	}
 	// 書き戻し前に全件検証する。1件でも不正なら全体を止め、
 	// セーブには触らない（単体・一括とも。v1.0.36）。
@@ -620,23 +636,23 @@ func (l Library) exportToSave(savePath string, files []string) (backup string, e
 		raw, err := os.ReadFile(filepath.Join(l.Folder, filepath.Base(fn)))
 		if err != nil {
 			logErrorf("設計図書き戻し: ライブラリファイル読込失敗 file=%s err=%v", filepath.Base(fn), err)
-			return "", err
+			return exportResult{}, err
 		}
 		name, _, ok := fstringName(raw, 4)
 		if !ok {
 			err := writeBackBlockedError("", fmt.Errorf(tr("ヘッダーまたはサムネイルが壊れています")))
 			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
-			return "", err
+			return exportResult{}, err
 		}
 		if err := validateBlueprintRecordForWriteBack(raw); err != nil {
 			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
-			return "", err
+			return exportResult{}, err
 		}
 		if originBlocksWriteBack(filepath.Join(l.Folder, filepath.Base(fn))) {
 			err := writeBackBlockedError(name,
 				fmt.Errorf(tr("現在の機体から合成された書き戻し不可のファイルです")))
 			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
-			return "", err
+			return exportResult{}, err
 		}
 		// 旧バージョンで日本語名がUTF-8（正の長さ）で書かれた
 		// ライブラリ設計図も、書き戻し時にゲーム形式（UTF-16負長）へ直す。
@@ -644,35 +660,61 @@ func (l Library) exportToSave(savePath string, files []string) (backup string, e
 		fixed, err := renameRecord(raw, name)
 		if err != nil {
 			logErrorf("設計図書き戻し: 名前正規化失敗 file=%s err=%v", filepath.Base(fn), err)
-			return "", err
+			return exportResult{}, err
 		}
 		if err := validateBlueprintRecordForWriteBack(fixed); err != nil {
 			logErrorf("設計図書き戻し: file=%s %v", filepath.Base(fn), err)
-			return "", err
+			return exportResult{}, err
 		}
 		names = append(names, name)
 		newRaws = append(newRaws, fixed)
 	}
+	// パーツGUID一致チェック（v1.0.38、Hsu指定フロー）。
+	byID, owned := parseInventory(data)
+	mismatch := 0
+	for _, raw := range newRaws {
+		mismatch += analyzeGUIDMismatch(raw, owned)
+	}
+	result := exportResult{Mismatch: mismatch}
+	if mismatch > 0 && guidRemap == nil {
+		// 注意書き＋yes/no確認待ち。まだ書き込まない。
+		result.NeedsConfirm = true
+		logInfof("設計図書き戻し: GUID不一致%d件、張り替え確認待ち", mismatch)
+		return result, nil
+	}
+	if mismatch > 0 && guidRemap != nil && *guidRemap {
+		remapped := 0
+		var failures []guidRemapFailure
+		for i, raw := range newRaws {
+			r := remapBlueprintGUIDs(raw, names[i], byID, owned)
+			newRaws[i] = r.raw
+			remapped += r.remapped
+			failures = append(failures, r.failures...)
+		}
+		result.Summary = guidRemapSummary(remapped, failures)
+		logInfof("設計図書き戻し: GUID張り替え 成功%d件 失敗%d件", remapped, len(failures))
+	}
 	out, assigned, err := buildExportedSave(data, sec, newRaws)
 	if err != nil {
 		logErrorf("設計図書き戻し: %v", err)
-		return "", err
+		return exportResult{}, err
 	}
-	backup, err = createSaveBackup(l.Folder, data, "設計図書き戻し")
+	backup, err := createSaveBackup(l.Folder, data, "設計図書き戻し")
 	if err != nil {
 		logErrorf("設計図書き戻し: バックアップ失敗 err=%v", err)
-		return "", err
+		return exportResult{}, err
 	}
 	if err := writeFileAtomic(savePath, out); err != nil {
 		logErrorf("設計図書き戻し: セーブ書込失敗 path=%s err=%v", savePath, err)
-		return backup, err
+		return exportResult{Backup: backup}, err
 	}
 	logInfof("設計図書き戻し完了: %d件 %q スロット割当=%v セーブ内は%d件 スロット番号=%v バックアップ=%s", len(files), names, assigned, len(sec.Records)+len(files), func() []int {
 		all := append(sectionIndexes(sec), assigned...)
 		sort.Ints(all)
 		return all
 	}(), filepath.Base(backup))
-	return backup, nil
+	result.Backup = backup
+	return result, nil
 }
 
 var zstdDecoder, _ = zstd.NewReader(nil)
@@ -1265,7 +1307,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.37"
+const appVersion = "v1.0.38"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
@@ -1614,8 +1656,7 @@ function render(){
     const shb=div.querySelector('.share'); shb.disabled=true; shb.title=t('シェア機能は一時停止中です。シェア文字列も現在の機体からの合成と同じ経路を通るため、等価性が証明できるまで出力・取り込みとも停止しています。');
     div.querySelector('.write').onclick=async ev=>{ev.stopPropagation();
       if(!confirm(t('設計図「')+e.name+t('」をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？')))return;
-      const d=await post('/api/export',{savePath:document.getElementById('savePath').value,files:[e.file]});
-      alert(d.error?(t('エラー: ')+d.error):(t('書き戻し完了\nバックアップ: ')+d.backup)); refresh();};
+      await writeBlueprints([e.file]); refresh();};
     if(e.warning){const w=document.createElement('div');w.className='note';w.textContent=e.warning;div.appendChild(w);const wb=div.querySelector('.write');if(wb){wb.disabled=true;wb.title=e.warning;}}
     div.dataset.search=e.name+' '+((e.parts||[]).join(' ')); makeSelectable(div,'libBP',selLibBP,e.file);
     div.querySelector('.name').textContent=e.name;
@@ -1629,6 +1670,16 @@ async function post(path,body){
     body:JSON.stringify(body)});
   return r.json();
 }
+async function writeBlueprints(files){
+  const savePath=document.getElementById('savePath').value;
+  let d=await post('/api/export',{savePath,files});
+  if(d.needsConfirm){
+    const yes=confirm(t('注意: パーツGUIDが一致しないパーツが')+d.mismatch+t('件あります。\n他セーブ由来の設計図では、パーツを所持していてもゲーム内でスロット表示されないことがあります。\n同一パーツIDの所持個体へ自動で張り替えますか？\n（いいえ: そのまま書き戻します）'));
+    d=await post('/api/export',{savePath,files,guidRemap:yes});
+  }
+  if(d.error){alert(t('エラー: ')+d.error);return;}
+  alert(t('書き戻し完了\nバックアップ: ')+d.backup+(d.summary?('\n'+d.summary):''));
+}
 async function bulkSaveBP(mode){
   const idx=[...selSaveBP].sort((a,b)=>b-a);
   if(!idx.length){alert(t('チェックしてください'));return;}
@@ -1641,8 +1692,7 @@ async function bulkLibBP(mode){
   if(!files.length){alert(t('チェックしてください'));return;}
   if(mode==='write'){
     if(!confirm(t('チェックした')+files.length+t('件の設計図をセーブ内の空きスロットにまとめて追加しますか？\n元のセーブは自動バックアップされます。')))return;
-    const d=await post('/api/export',{savePath:document.getElementById('savePath').value,files});
-    alert(d.error?(t('エラー: ')+d.error):(t('書き戻し完了\nバックアップ: ')+d.backup));
+    await writeBlueprints(files);
   }else{
     if(!confirm(t('チェックした')+files.length+t('件の設計図をライブラリからまとめて削除しますか？')))return;
     const r=await post('/api/delete-bulk',{files});if(r.error)alert(t('エラー: ')+r.error);
@@ -2332,8 +2382,9 @@ func serve(lib Library) error {
 	})
 	mux.HandleFunc("/api/export", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			SavePath string
-			Files    []string
+			SavePath  string
+			Files     []string
+			GuidRemap *bool `json:"guidRemap"`
 		}
 		json.NewDecoder(r.Body).Decode(&req)
 		target := req.SavePath
@@ -2345,12 +2396,15 @@ func serve(lib Library) error {
 		}
 		saveWriteMu.Lock()
 		defer saveWriteMu.Unlock()
-		backup, err := lib.exportToSave(target, req.Files)
+		res, err := lib.exportToSaveGUID(target, req.Files, req.GuidRemap)
 		if err != nil {
 			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"backup": backup})
+		json.NewEncoder(w).Encode(map[string]any{
+			"backup": res.Backup, "summary": res.Summary,
+			"mismatch": res.Mismatch, "needsConfirm": res.NeedsConfirm,
+		})
 	})
 	mux.HandleFunc("/api/delete", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ File string }
