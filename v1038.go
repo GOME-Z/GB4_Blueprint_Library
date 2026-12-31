@@ -223,11 +223,25 @@ type guidRemapResult struct {
 	failures []guidRemapFailure
 }
 
+// guidMatchesPart はGUIDが同一パーツIDの所持個体と一致するか。
+// GUIDが所持一覧にあっても別パーツIDの個体なら不一致として扱う
+// （EqMG_Crw522 が EqHG_Crw101 個体のGUIDを参照していた事例、
+// 31 Dec 2026）。ゲーム表示はGUID一致で通る可能性があるが、
+// 性能等が別個体に紐づくため同一ID個体へ張り替える。
+func guidMatchesPart(p guidPart, byID map[string][]invInstance) bool {
+	for _, c := range byID[p.id] {
+		if c.guid == p.guid {
+			return true
+		}
+	}
+	return false
+}
+
 // analyzeGUIDMismatch は書き戻し前の不一致件数を数える（変換しない）。
-func analyzeGUIDMismatch(raw []byte, owned map[[16]byte]bool) int {
+func analyzeGUIDMismatch(raw []byte, byID map[string][]invInstance) int {
 	n := 0
 	for _, p := range blueprintGUIDParts(raw) {
-		if !owned[p.guid] {
+		if !guidMatchesPart(p, byID) {
 			n++
 		}
 	}
@@ -243,26 +257,32 @@ func remapBlueprintGUIDs(raw []byte, blueprintName string,
 	out := make([]byte, len(raw))
 	copy(out, raw)
 	res := guidRemapResult{raw: out}
-	// 外国GUID → 張り替え先（共有参照を保持）
-	target := map[[16]byte][16]byte{}
-	failed := map[[16]byte]bool{}
+	// 外国GUID+パーツID → 張り替え先（同一ID間の共有参照を保持。
+	// 同じ外国GUIDでもIDが違えば別個体へ張り替える）
+	type guidKey struct {
+		guid [16]byte
+		id   string
+	}
+	target := map[guidKey][16]byte{}
+	failed := map[guidKey]bool{}
 	for _, p := range blueprintGUIDParts(raw) {
-		if owned[p.guid] {
+		if guidMatchesPart(p, byID) {
 			continue
 		}
 		res.mismatch++
-		if failed[p.guid] {
+		key := guidKey{p.guid, p.id}
+		if failed[key] {
 			res.failures = append(res.failures, guidRemapFailure{
 				Blueprint: blueprintName, Label: p.label, PartID: p.id,
 				Reason: tr("パーツ未所持"),
 			})
 			continue
 		}
-		dst, ok := target[p.guid]
+		dst, ok := target[key]
 		if !ok {
 			cands := byID[p.id]
 			if len(cands) == 0 {
-				failed[p.guid] = true
+				failed[key] = true
 				res.failures = append(res.failures, guidRemapFailure{
 					Blueprint: blueprintName, Label: p.label, PartID: p.id,
 					Reason: tr("パーツ未所持"),
@@ -270,7 +290,7 @@ func remapBlueprintGUIDs(raw []byte, blueprintName string,
 				continue
 			}
 			dst = chooseInstance(cands).guid
-			target[p.guid] = dst
+			target[key] = dst
 		}
 		// ブロック内の全出現を置換
 		seg := out[p.start:p.end]
