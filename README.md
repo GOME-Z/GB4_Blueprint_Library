@@ -564,3 +564,25 @@ included).
   blueprints is proven on real samples and write-back acceptance
   is confirmed on a real machine.
 - `part_names.csv` remains unbundled, as before.
+
+### v1.0.38 Part GUID remapping on write-back
+
+- Fixed blueprints brought from another save showing "---" for
+  part slots in-game (head/body/arms/legs/backpack/weapons/shield/
+  Builder's Parts) even when you own those parts. The game judges
+  slot display by the individual part instance GUID, not by part
+  type ownership, and foreign blueprints still reference the
+  origin save's instances.
+- On write-back, part GUIDs are checked against your save's owned
+  instances. If all match, the blueprint is written as before. If
+  some do not match, a warning shows the count and asks whether to
+  remap automatically (one dialog for bulk write-back). Choosing
+  No writes the blueprint as-is.
+- Remapping binds each part to an owned instance of the same part
+  ID: the highest-level instance is chosen automatically, and on
+  a tie the smallest GUID (lexicographic byte order). Parts you
+  do not own cannot be remapped; they are written as-is and listed
+  in the result dialog with the success count. Library files are
+  never modified; conversion happens only on write-back, and the
+  automatic backup is taken as before.
+- `part_names.csv` remains unbundled, as before.
