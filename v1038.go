@@ -237,44 +237,110 @@ func guidMatchesPart(p guidPart, byID map[string][]invInstance) bool {
 	return false
 }
 
+// dupOwnedExtra は、非BPパーツが同一ID・同一GUIDで2枠目以降に現れる
+// 場合に true。同一機体内で非BPの2枠が同一個体GUIDを共有すると、
+// ゲーム内で武器等が「選択されていない」表示になる（31 Dec 2026
+// Hsu実機報告。旧版張り替えが同一ID複数枠を同じ最良個体へ寄せていた）。
+// BPは所持1個体を複数枠で共有するのが通常（実サンプル77組）なので除く。
+// 原本セーブ（他者セーブ含む）に非BP同ID同一GUIDの例は無かった。
+func dupOwnedExtra(parts []guidPart, idx int, byID map[string][]invInstance) bool {
+	p := parts[idx]
+	if p.isBP || !guidMatchesPart(p, byID) {
+		return false
+	}
+	for _, q := range parts[:idx] {
+		if !q.isBP && q.id == p.id && q.guid == p.guid {
+			return true
+		}
+	}
+	return false
+}
+
 // analyzeGUIDMismatch は書き戻し前の不一致件数を数える（変換しない）。
+// 非BP同ID同一GUIDの2枠目以降（旧版で潰れた分）も不一致として数え、
+// 張り替えで別個体へ振り直せるようにする。
 func analyzeGUIDMismatch(raw []byte, byID map[string][]invInstance) int {
+	parts := blueprintGUIDParts(raw)
 	n := 0
-	for _, p := range blueprintGUIDParts(raw) {
-		if !guidMatchesPart(p, byID) {
+	for i, p := range parts {
+		if !guidMatchesPart(p, byID) || dupOwnedExtra(parts, i, byID) {
 			n++
 		}
 	}
 	return n
 }
 
+// sortedInstances は候補列を張り替え優先順（経験値降順、同点GUID昇順）
+// に並べる。chooseInstance と同じ規則の列挙版（v1.0.41）。
+func sortedInstances(cands []invInstance) []invInstance {
+	out := make([]invInstance, len(cands))
+	copy(out, cands)
+	sort.Slice(out, func(a, b int) bool {
+		if out[a].exp != out[b].exp {
+			return out[a].exp > out[b].exp
+		}
+		return bytes.Compare(out[a].guid[:], out[b].guid[:]) < 0
+	})
+	return out
+}
+
 // remapBlueprintGUIDs は不一致GUIDを同一パーツIDの所持個体へ張り替える。
 // 同一外国GUIDが複数ブロックで共有される場合は同じ張り替え先へ寄せる。
 // ブロック内のGUID全出現（スキル項目＋最終GUID）を置換し、ゼロGUIDは
 // そのまま。未所持パーツは失敗として記録し、そのまま残す。
+//
+// v1.0.41: 非BPでは異なる外国GUIDに異なる所持個体を割り当てる。
+// 旧版は同一ID複数枠（武器2枠等）を同じ最良個体へ寄せ、ゲーム内で
+// 「選択されていない」表示になっていた。候補列（経験値降順、同点GUID
+// 昇順）を順に消費し、機体内で既に使われているGUID（一致済み枠・
+// 張り替え済み枠・未所持で残る枠の所持GUID）は避ける。個体が足りない
+// 分は重ねずに「所持個体不足」で失敗一覧へ出す。BPは所持1個体の複数枠
+// 共有が通常のため一意性制約の対象外。割当は設計図単位（一括書き戻し
+// でも設計図をまたいだ個体共有は原本でも通常のため消費しない）。
 func remapBlueprintGUIDs(raw []byte, blueprintName string,
 	byID map[string][]invInstance, owned map[[16]byte]bool) guidRemapResult {
 	out := make([]byte, len(raw))
 	copy(out, raw)
 	res := guidRemapResult{raw: out}
+	parts := blueprintGUIDParts(raw)
+	// 機体内で使用中（非BP）のGUID。初期値は一致済み枠（重複の2枠目
+	// 以外）と、候補ゼロで失敗して残る枠が参照する所持GUID。
+	used := map[[16]byte]bool{}
+	for i, p := range parts {
+		if p.isBP {
+			continue
+		}
+		if guidMatchesPart(p, byID) && !dupOwnedExtra(parts, i, byID) {
+			used[p.guid] = true
+		}
+		if len(byID[p.id]) == 0 && owned[p.guid] {
+			used[p.guid] = true
+		}
+	}
 	// 外国GUID+パーツID → 張り替え先（同一ID間の共有参照を保持。
-	// 同じ外国GUIDでもIDが違えば別個体へ張り替える）
+	// 同じ外国GUIDでもIDが違えば別個体へ張り替える）。
+	// 重複潰れの振り直しは枠ごとに別キー（occ>0）で別個体を取る。
 	type guidKey struct {
 		guid [16]byte
 		id   string
+		occ  int
 	}
 	target := map[guidKey][16]byte{}
-	failed := map[guidKey]bool{}
-	for _, p := range blueprintGUIDParts(raw) {
-		if guidMatchesPart(p, byID) {
+	failed := map[guidKey]string{}
+	for i, p := range parts {
+		dup := dupOwnedExtra(parts, i, byID)
+		if guidMatchesPart(p, byID) && !dup {
 			continue
 		}
 		res.mismatch++
-		key := guidKey{p.guid, p.id}
-		if failed[key] {
+		key := guidKey{guid: p.guid, id: p.id}
+		if dup {
+			key.occ = i + 1
+		}
+		if reason, bad := failed[key]; bad {
 			res.failures = append(res.failures, guidRemapFailure{
 				Blueprint: blueprintName, Label: p.label, PartID: p.id,
-				Reason: tr("パーツ未所持"),
+				Reason: reason,
 			})
 			continue
 		}
@@ -282,22 +348,40 @@ func remapBlueprintGUIDs(raw []byte, blueprintName string,
 		if !ok {
 			cands := byID[p.id]
 			if len(cands) == 0 {
-				failed[key] = true
+				failed[key] = tr("パーツ未所持")
 				res.failures = append(res.failures, guidRemapFailure{
 					Blueprint: blueprintName, Label: p.label, PartID: p.id,
-					Reason: tr("パーツ未所持"),
+					Reason: failed[key],
 				})
 				continue
 			}
-			dst = chooseInstance(cands).guid
+			found := false
+			for _, c := range sortedInstances(cands) {
+				if !p.isBP && used[c.guid] {
+					continue
+				}
+				dst, found = c.guid, true
+				break
+			}
+			if !found {
+				failed[key] = tr("所持個体不足")
+				res.failures = append(res.failures, guidRemapFailure{
+					Blueprint: blueprintName, Label: p.label, PartID: p.id,
+					Reason: failed[key],
+				})
+				continue
+			}
 			target[key] = dst
+			if !p.isBP {
+				used[dst] = true
+			}
 		}
 		// ブロック内の全出現を置換
 		seg := out[p.start:p.end]
-		for i := 0; i+16 <= len(seg); i++ {
-			if bytes.Equal(seg[i:i+16], p.guid[:]) {
-				copy(seg[i:i+16], dst[:])
-				i += 15
+		for j := 0; j+16 <= len(seg); j++ {
+			if bytes.Equal(seg[j:j+16], p.guid[:]) {
+				copy(seg[j:j+16], dst[:])
+				j += 15
 			}
 		}
 		res.remapped++
