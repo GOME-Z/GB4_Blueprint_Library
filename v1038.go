@@ -296,7 +296,7 @@ func guidRemapSummary(remapped int, failures []guidRemapFailure) string {
 		return failures[a].Label < failures[b].Label
 	})
 	for _, f := range failures {
-		s += fmt.Sprintf(tr("\n・%s %s %s（%s）"), f.Blueprint, f.Label, f.PartID, f.Reason)
+		s += fmt.Sprintf(tr("\n・%s %s %s（%s）"), f.Blueprint, f.Label, partDisplayName(f.PartID), f.Reason)
 	}
 	return s
 }
