@@ -1102,16 +1102,37 @@ func attachName(code int) string {
 	return fmt.Sprintf(tr("位置コード%d"), code)
 }
 
+// bpAttachOffset はBPブロック内の装着位置バイト位置を返す。
+// ブロック長はパターン／デカール等の有無で変わるため固定オフセット
+// （旧: start+1575+len(id)）ではずれる（6枠目BP1〜5で位置コード204/0
+// と誤表示、31 Dec 2026）。ブロック内の "None" FString（長さ5）を
+// アンカーにし、その17バイト後が装着位置、直後に7 floats、
+// 29バイト後に個体GUIDが続く。実サンプル全BPで次ブロック開始-61と
+// 一致し、コードは全て既知の25件内だった。
+func bpAttachOffset(raw []byte, bp bpBlock, end int) int {
+	for p := bp.start; p+46 <= end && p+46 <= len(raw); p++ {
+		if i32(raw, p) == 5 && string(raw[p+4:p+8]) == "None" && raw[p+8] == 0 {
+			return p + 17
+		}
+	}
+	return -1
+}
+
 func extractDetail(raw []byte) (parts, mats, colors, paint, partPaint []string) {
 	// パーツ一覧: メイン6＋武器＋BP（同一IDの重複も出現ごとに表示。
 	// BP以降の末尾参照IDは含めない）
 	for _, b := range partBlocks(raw) {
 		parts = append(parts, partDisplayName(b.id))
 	}
-	for _, bp := range bpBlocks(raw) {
+	bps := bpBlocks(raw)
+	for i, bp := range bps {
 		disp := partDisplayName(bp.id)
-		off := bp.start + 1575 + len(bp.id)
-		if off+29 <= len(raw) {
+		end := len(raw)
+		if i+1 < len(bps) {
+			end = bps[i+1].start
+		}
+		off := bpAttachOffset(raw, bp, end)
+		if off >= 0 && off+29 <= len(raw) {
 			disp += tr("（装着位置: ") + attachName(int(raw[off])) + "）"
 			// 装着位置バイト直後に7 floats: 位置XYZ, 回転Z/Y/X, スケール
 			f := func(i int) float64 {
@@ -1307,7 +1328,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.38"
+const appVersion = "v1.0.39"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
@@ -1387,7 +1408,7 @@ select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;bor
 <div class="grid" id="saveGrid"></div></div>
 <h3 class="secHead" data-sec="libBP" onclick="toggleSection('libBP')"><span class="fold">▼</span> ライブラリの設計図 <span id="useLibBP"></span></h3>
 <div class="secBody" id="sec-libBP">
-<div><button id="shareImportOpen" disabled title="シェア機能は一時停止中です" onclick="showShareImport()">シェア文字列を取り込む</button><span class="note">シェア機能は一時停止中です</span><button class="bulkToggle" id="bulkToggle-libBP" onclick="toggleBulkMode('libBP')">まとめて選択</button><button class="bulkOp" data-section="libBP" data-savewrite="1" disabled onclick="bulkLibBP('write')">選んだ設計図をまとめてセーブへ書き戻す</button><button class="bulkOp" data-section="libBP" disabled onclick="bulkLibBP('del')">選んだ設計図をまとめて削除</button><button id="bulkClear-libBP" onclick="clearBulkSelection('libBP')" style="display:none">選択をすべて解除</button> <span id="bulkStatus-libBP" class="note"></span></div>
+<div><button id="shareImportOpen" onclick="showShareImport()">シェア文字列を取り込む</button><button class="bulkToggle" id="bulkToggle-libBP" onclick="toggleBulkMode('libBP')">まとめて選択</button><button class="bulkOp" data-section="libBP" data-savewrite="1" disabled onclick="bulkLibBP('write')">選んだ設計図をまとめてセーブへ書き戻す</button><button class="bulkOp" data-section="libBP" disabled onclick="bulkLibBP('del')">選んだ設計図をまとめて削除</button><button id="bulkClear-libBP" onclick="clearBulkSelection('libBP')" style="display:none">選択をすべて解除</button> <span id="bulkStatus-libBP" class="note"></span></div>
 <div class="grid" id="grid"></div></div>
 <h3 class="secHead" data-sec="saveDio" onclick="toggleSection('saveDio')"><span class="fold">▼</span> 現在のセーブデータのジオラマ <span id="useSaveDio"></span></h3>
 <div class="secBody" id="sec-saveDio">
@@ -1606,7 +1627,7 @@ function renderCurrent(e){
   const db=div.querySelector('.detail'); if(db)db.onclick=ev=>{ev.stopPropagation();showDetail(e);};
   div.querySelector('.share').onclick=async()=>{const r=await post('/api/share-export',{current:true});showShare(r);};
   const sb=div.querySelector('.saveLib'); sb.disabled=true; sb.title=t('「現在の機体をライブラリに保存」は一時停止中です。現在の機体から合成した設計図がゲーム保存の設計図と等価か証明できていないためです。ゲーム内で設計図として保存してから「セーブから取り込む」を使ってください。');
-  const shb=div.querySelector('.share'); shb.disabled=true; shb.title=t('シェア機能は一時停止中です。シェア文字列も現在の機体からの合成と同じ経路を通るため、等価性が証明できるまで出力・取り込みとも停止しています。');
+  const shb=div.querySelector('.share'); shb.disabled=true; shb.title=t('現在の機体のシェアは一時停止中です。現在の機体から合成した設計図がゲーム保存の設計図と等価か証明できていないためです。ゲーム内で設計図として保存してからシェアしてください。');
   const sn=document.createElement('div');sn.className='note';sn.textContent=t('「現在の機体をライブラリに保存」は一時停止中です。現在の機体から合成した設計図がゲーム保存の設計図と等価か証明できていないためです。ゲーム内で設計図として保存してから「セーブから取り込む」を使ってください。');div.appendChild(sn);
   div.querySelector('.saveLib').onclick=async()=>{
     const name=prompt(t('ライブラリに保存する設計図名'),e.name);
@@ -1627,7 +1648,6 @@ function renderSave(list){
     div.innerHTML=t('<label><input type="checkbox" class="chk"> 選択</label>')+(e.thumb?'<img src="'+e.thumb+'">':'')+'<div class="name"></div><div class="date">'+e.saved+'</div>'+t('<button class="detail detailBtn">詳細</button>')+t('<button class="saveLib">ライブラリに保存</button><button class="share">シェア文字列</button><button class="delSave saveWrite">削除</button>');
     const db=div.querySelector('.detail'); if(db)db.onclick=ev=>{ev.stopPropagation();showDetail(e);};
     div.querySelector('.share').onclick=async()=>{const r=await post('/api/share-export',{index:idx});showShare(r);};
-    const shb=div.querySelector('.share'); shb.disabled=true; shb.title=t('シェア機能は一時停止中です。シェア文字列も現在の機体からの合成と同じ経路を通るため、等価性が証明できるまで出力・取り込みとも停止しています。');
     div.querySelector('.saveLib').onclick=async()=>{const r=await post('/api/import-one',{index:idx});alert(r.error?(t('エラー: ')+r.error):(t('ライブラリに保存しました: ')+r.name));refresh();};
     div.querySelector('.delSave').onclick=async()=>{if(!confirm(t('設計図「')+e.name+t('」をセーブデータから削除しますか？\n元のセーブは自動バックアップされます。ゲームは終了していますか？')))return;const r=await post('/api/delete-save-blueprint',{index:idx});alert(r.error?(t('エラー: ')+r.error):(t('削除完了\nバックアップ: ')+r.backup));refresh();};
     div.dataset.search=e.name+' '+((e.parts||[]).join(' ')); makeSelectable(div,'saveBP',selSaveBP,idx);
@@ -1653,7 +1673,6 @@ function render(){
       const d=await post('/api/duplicate',{file:e.file});
       alert(d.error?(t('エラー: ')+d.error):(t('複製しました: ')+d.name)); refresh();};
     div.querySelector('.share').onclick=async ev=>{ev.stopPropagation();const r=await post('/api/share-export',{file:e.file});showShare(r);};
-    const shb=div.querySelector('.share'); shb.disabled=true; shb.title=t('シェア機能は一時停止中です。シェア文字列も現在の機体からの合成と同じ経路を通るため、等価性が証明できるまで出力・取り込みとも停止しています。');
     div.querySelector('.write').onclick=async ev=>{ev.stopPropagation();
       if(!confirm(t('設計図「')+e.name+t('」をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？')))return;
       await writeBlueprints([e.file]); refresh();};
@@ -2653,18 +2672,53 @@ func serve(lib Library) error {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	})
-	// v1.0.37: 「現在の機体をライブラリに保存」とシェア機能は一時停止中
-	// （v1037.go）。UI無効化に加え、ここでも拒否する。再開時は
-	// saveCurrentMachine / shareExport* / shareImport を呼ぶ元の
-	// ハンドラに戻すこと（関数自体は v1016.go / v1018.go に残してある）。
+	// 「現在の機体をライブラリに保存」と現在の機体のシェアは一時停止中
+	// （v1037.go、v1.0.39でセーブ内/ライブラリ設計図のシェアと
+	// シェア取り込みは復帰）。UI無効化に加え、ここでも拒否する。
 	mux.HandleFunc("/api/current-save", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"error": suspendedError(currentSaveSuspendedMsg).Error()})
 	})
 	mux.HandleFunc("/api/share-export", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"error": suspendedError(shareSuspendedMsg).Error()})
+		var req struct {
+			Current bool
+			Index   *int
+			File    string
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		var code, name string
+		var err error
+		switch {
+		case req.Current:
+			err = suspendedError(currentShareSuspendedMsg)
+		case req.File != "":
+			if originBlocksWriteBack(filepath.Join(lib.Folder, filepath.Base(req.File))) {
+				err = suspendedError(currentShareSuspendedMsg)
+			} else {
+				code, name, err = lib.shareExport(req.File)
+			}
+		case req.Index != nil:
+			code, name, err = shareExportSave(defaultSavePath(), *req.Index)
+		default:
+			err = suspendedError(currentShareSuspendedMsg)
+		}
+		if err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"code": code, "name": name})
 	})
 	mux.HandleFunc("/api/share-import", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"error": suspendedError(shareSuspendedMsg).Error()})
+		var req struct {
+			Code string
+			Name string
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		name, err := lib.shareImport(req.Code, req.Name)
+		if err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "name": name})
 	})
 	mux.HandleFunc("/api/upload-save", func(w http.ResponseWriter, r *http.Request) {
 		name := filepath.Base(r.URL.Query().Get("name"))
