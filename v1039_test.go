@@ -65,7 +65,7 @@ func TestGUIDLastBPSachiel(t *testing.T) {
 			t.Fatalf("張り替え後もBP %s %s が外国GUID", p.label, p.id)
 		}
 	}
-	if after := analyzeGUIDMismatch(res.raw, owned); after != len(res.failures) {
+	if after := analyzeGUIDMismatch(res.raw, byID); after != len(res.failures) {
 		t.Fatalf("張り替え後不一致%d件、失敗%d件と一致しない", after, len(res.failures))
 	}
 }
@@ -132,7 +132,7 @@ func TestShareRestoreGUIDFlow(t *testing.T) {
 	if err != nil || len(sec2.Records) != len(sec.Records)+1 {
 		t.Fatalf("書き戻し後レコード数異常: %v", err)
 	}
-	_, owned := parseInventory(out)
+	byID, owned := parseInventory(out)
 	last := sec2.Records[len(sec2.Records)-1]
 	raw := out[last.Start:last.End]
 	for _, p := range blueprintGUIDParts(raw) {
@@ -140,7 +140,7 @@ func TestShareRestoreGUIDFlow(t *testing.T) {
 			t.Fatalf("シェア取り込み書き戻し後もBP %s %s が外国GUID", p.label, p.id)
 		}
 	}
-	if n := analyzeGUIDMismatch(raw, owned); n != 5 {
+	if n := analyzeGUIDMismatch(raw, byID); n != 5 {
 		t.Fatalf("張り替え後不一致%d件（未所持武器・盾5件のみのはず）", n)
 	}
 }
