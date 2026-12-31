@@ -88,7 +88,7 @@ func TestV1037SuspendedUIAndEndpoints(t *testing.T) {
 			}
 		}
 	}
-	if appVersion != "v1.0.37" {
+	if appVersion != "v1.0.38" {
 		t.Fatalf("appVersion = %q", appVersion)
 	}
 }
