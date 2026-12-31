@@ -673,7 +673,7 @@ func (l Library) exportToSaveGUID(savePath string, files []string, guidRemap *bo
 	byID, owned := parseInventory(data)
 	mismatch := 0
 	for _, raw := range newRaws {
-		mismatch += analyzeGUIDMismatch(raw, owned)
+		mismatch += analyzeGUIDMismatch(raw, byID)
 	}
 	result := exportResult{Mismatch: mismatch}
 	if mismatch > 0 && guidRemap == nil {
