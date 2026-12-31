@@ -159,7 +159,8 @@ func TestGUIDExportFlow(t *testing.T) {
 	if err != nil || res.Backup == "" || res.Summary != "" {
 		t.Fatalf("no書き戻し失敗: %+v err=%v", res, err)
 	}
-	// 3. yes: 張り替え16成功・失敗1（未所持バックパック）
+	// 3. yes: 張り替え15成功・失敗2（未所持バックパック＋
+	// 同一ID武器2枠で候補1個体の所持個体不足、v1.0.41）
 	write()
 	yes := true
 	res, err = lib.exportToSaveGUID(saveCopy, []string{"mewtwo.gb4bp"}, &yes)
@@ -178,8 +179,8 @@ func TestGUIDExportFlow(t *testing.T) {
 	byID2, _ := parseInventory(out)
 	for _, rec := range sec2.Records {
 		if rec.Index == 6 {
-			if n := analyzeGUIDMismatch(out[rec.Start:rec.End], byID2); n != 1 {
-				t.Fatalf("張り替え後不一致%d件（未所持1件のみのはず）", n)
+			if n := analyzeGUIDMismatch(out[rec.Start:rec.End], byID2); n != 2 {
+				t.Fatalf("張り替え後不一致%d件（未所持＋個体不足の2件のはず）", n)
 			}
 		}
 	}
