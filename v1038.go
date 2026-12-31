@@ -93,8 +93,22 @@ var zeroGUID [16]byte
 // BP: [GUID][00×8][03][ID長] 次ブロックID（最後のBPは後ろがゼロ埋め）
 func blockGUID(raw []byte, start, end int, isBP bool) ([16]byte, bool) {
 	if isBP {
-		// 次BPがある場合は末尾-32がGUID。最後のBPは後続が末尾参照のため
-		// ブロック内後半で「16バイト＋ゼロ24バイト以上」を探す。
+		// BPブロック内の "None" FString（長さ5）の46バイト後が個体GUID。
+		// 実サンプル112ブロックで検証済み（v1.0.39）。最後のBPは後続が
+		// スキル部で、GUID直後が [00×40] の場合と [00×8][02 00 00 00]…
+		// の場合があり、後者では旧来のゼロ埋め探索が漏れていた
+		// （サキエルBP8、31 Dec 2026）。
+		for p := start; p+70 <= end; p++ {
+			if i32(raw, p) == 5 && string(raw[p+4:p+8]) == "None" && raw[p+8] == 0 {
+				var g [16]byte
+				copy(g[:], raw[p+46:p+62])
+				if g != zeroGUID && bytes.Equal(raw[p+62:p+70], make([]byte, 8)) {
+					return g, true
+				}
+				break
+			}
+		}
+		// フォールバック: 次BPがある場合は末尾-32がGUID。
 		if end < len(raw) && end-32 >= start {
 			var g [16]byte
 			copy(g[:], raw[end-32:end-16])
