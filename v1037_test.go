@@ -1,6 +1,6 @@
 package main
 
-// v1.0.37: 「現在の機体をライブラリに保存」とシェア機能の一時停止。
+// v1.0.37一時停止＋v1.0.39シェア復帰: 現在の機体の保存・シェアのみ停止。
 // UI無効化＋サーバー側エンドポイント拒否＋4言語文言を検証する。
 
 import (
@@ -10,7 +10,7 @@ import (
 )
 
 func TestV1037SuspendedMessagesI18n(t *testing.T) {
-	keys := []string{currentSaveSuspendedMsg, shareSuspendedMsg, "シェア機能は一時停止中です"}
+	keys := []string{currentSaveSuspendedMsg, currentShareSuspendedMsg}
 	for _, k := range keys {
 		tr, ok := i18nDict[k]
 		if !ok {
@@ -28,7 +28,7 @@ func TestV1037SuspendedMessagesI18n(t *testing.T) {
 		if err := setLang(lang); err != nil {
 			t.Fatal(err)
 		}
-		for _, msg := range []string{currentSaveSuspendedMsg, shareSuspendedMsg} {
+		for _, msg := range []string{currentSaveSuspendedMsg, currentShareSuspendedMsg} {
 			got := suspendedError(msg).Error()
 			if got == "" {
 				t.Fatalf("%s: 停止エラーが空", lang)
@@ -45,32 +45,31 @@ func TestV1037SuspendedMessagesI18n(t *testing.T) {
 }
 
 func TestV1037SuspendedUIAndEndpoints(t *testing.T) {
-	// UI: 現在の機体の保存・シェア、セーブ/ライブラリのシェア、
-	// シェア取り込みボタンが無効化され理由が付くこと。
+	// UI: 現在の機体の保存・シェアのみ無効化され理由が付くこと。
+	// セーブ/ライブラリのシェアとシェア取り込みは復帰（無効化なし）。
 	for _, frag := range []string{
-		`id="shareImportOpen" disabled`,
+		`id="shareImportOpen" onclick="showShareImport()"`,
 		"sb.disabled=true",
 		"shb.disabled=true",
 		currentSaveSuspendedMsg,
-		shareSuspendedMsg,
-		"シェア機能は一時停止中です",
+		currentShareSuspendedMsg,
 	} {
 		if !strings.Contains(indexHTML, frag) {
 			t.Fatalf("UI配線が無い: %s", frag)
 		}
 	}
-	if strings.Count(indexHTML, "shb.disabled=true") != 3 {
-		t.Fatalf("シェアボタン無効化が3箇所（現在の機体/セーブ/ライブラリ）でない: %d",
+	if strings.Count(indexHTML, "shb.disabled=true") != 1 {
+		t.Fatalf("シェアボタン無効化が1箇所（現在の機体のみ）でない: %d",
 			strings.Count(indexHTML, "shb.disabled=true"))
 	}
-	// サーバー側: 3エンドポイントとも停止エラーを返し、
-	// 保存・生成・取り込みの関数を呼ばないこと。
+	// サーバー側: current-save は停止、share-export は現在の機体のみ
+	// 停止でセーブ/ライブラリは生成、share-import は取り込み実行。
 	src, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := string(src)
-	for _, ep := range []string{"/api/current-save", "/api/share-export", "/api/share-import"} {
+	segOf := func(ep string) string {
 		i := strings.Index(body, `mux.HandleFunc("`+ep+`"`)
 		if i < 0 {
 			t.Fatalf("エンドポイントが無い: %s", ep)
@@ -79,16 +78,22 @@ func TestV1037SuspendedUIAndEndpoints(t *testing.T) {
 		if j := strings.Index(seg, "\n\t})\n"); j >= 0 {
 			seg = seg[:j]
 		}
-		if !strings.Contains(seg, "suspendedError(") {
-			t.Fatalf("%s が停止エラーを返していない", ep)
-		}
-		for _, call := range []string{"saveCurrentMachine(", "shareExportCurrent(", "shareExportSave(", ".shareExport(", ".shareImport("} {
-			if strings.Contains(seg, call) {
-				t.Fatalf("%s が停止中なのに %s を呼んでいる", ep, call)
-			}
-		}
+		return seg
 	}
-	if appVersion != "v1.0.38" {
+	if seg := segOf("/api/current-save"); !strings.Contains(seg, "suspendedError(currentSaveSuspendedMsg)") ||
+		strings.Contains(seg, "saveCurrentMachine(") {
+		t.Fatal("current-save が停止状態でない")
+	}
+	seg := segOf("/api/share-export")
+	if !strings.Contains(seg, "suspendedError(currentShareSuspendedMsg)") ||
+		!strings.Contains(seg, "shareExportSave(") || !strings.Contains(seg, ".shareExport(") ||
+		strings.Contains(seg, "shareExportCurrent(") {
+		t.Fatal("share-export の復帰範囲が想定と違う")
+	}
+	if seg := segOf("/api/share-import"); !strings.Contains(seg, ".shareImport(") {
+		t.Fatal("share-import が復帰していない")
+	}
+	if appVersion != "v1.0.39" {
 		t.Fatalf("appVersion = %q", appVersion)
 	}
 }
