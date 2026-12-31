@@ -586,3 +586,30 @@ included).
   never modified; conversion happens only on write-back, and the
   automatic backup is taken as before.
 - `part_names.csv` remains unbundled, as before.
+
+### v1.0.39 Fix: last Builder's Part slot missed by GUID remapping
+
+- Fixed the last Builder's Part slot (e.g. BP8) sometimes being
+  skipped by the v1.0.38 GUID check/remapping, leaving it showing
+  "---" in-game. Depending on the blueprint, the bytes after the
+  last BP's instance GUID take a different form than the pattern
+  the tool searched for. GUID extraction now anchors on the BP
+  block's internal structure, verified against 112 BP blocks in
+  real samples.
+- If a blueprint already written back still shows "---" for its
+  last BP slot, import it into the library again (or use the
+  library copy) and write it back with this version; the GUID
+  check will now catch it.
+- `part_names.csv` remains unbundled, as before.
+- Share strings are back, except for the current Gunpla: exporting
+  a share string from a save/library blueprint and importing share
+  strings work again (UI and server side). Sharing the current
+  Gunpla and "save current Gunpla to library" remain suspended
+  until equivalence is proven. Imported share blueprints are
+  treated as coming from another save, so the v1.0.38 GUID
+  remapping flow applies on write-back.
+- Fixed Builder's Part attach-position display: blocks whose length
+  varies (patterns/decals etc.) were read at a fixed offset, so the
+  attach position and transform could show as an unknown position
+  code. Extraction now anchors on the BP block's internal structure,
+  verified against in-game screenshots and all sample blueprints.
