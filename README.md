@@ -592,11 +592,13 @@ included).
 - Fixed owned parts being reported as "part not owned" during GUID
   remapping. Decal joint names such as `HG_6060_J_bodyExtra_180`
   were mistaken for part IDs, shifting the main-part slots so the
-  real arms/legs/backpack were skipped. Part ID detection now
+  real arms/legs/backpack were skipped, and the body
+  block was cut short so its real GUID was never remapped. Part ID detection now
   rejects IDs that are part of a longer string.
 - MG main parts and EqMG/EqSD weapons (including L variants) are
   now recognised as parts, so they are included in the GUID check
-  and remapping.
+  and remapping. A GUID that belongs to a different part ID is
+  also treated as a mismatch and remapped to a same-ID instance.
 - The remapping result dialog now shows failed parts by their
   `part_names.csv` name in the selected language (falling back to
   the part ID when the CSV has no row).
