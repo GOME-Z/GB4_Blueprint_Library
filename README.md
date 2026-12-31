@@ -587,6 +587,21 @@ included).
   automatic backup is taken as before.
 - `part_names.csv` remains unbundled, as before.
 
+### v1.0.40 Fix: owned parts reported as not owned in GUID remapping
+
+- Fixed owned parts being reported as "part not owned" during GUID
+  remapping. Decal joint names such as `HG_6060_J_bodyExtra_180`
+  were mistaken for part IDs, shifting the main-part slots so the
+  real arms/legs/backpack were skipped. Part ID detection now
+  rejects IDs that are part of a longer string.
+- MG main parts and EqMG/EqSD weapons (including L variants) are
+  now recognised as parts, so they are included in the GUID check
+  and remapping.
+- The remapping result dialog now shows failed parts by their
+  `part_names.csv` name in the selected language (falling back to
+  the part ID when the CSV has no row).
+- `part_names.csv` remains unbundled, as before.
+
 ### v1.0.39 Fix: last Builder's Part slot missed by GUID remapping
 
 - Fixed the last Builder's Part slot (e.g. BP8) sometimes being
