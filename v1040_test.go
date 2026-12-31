@@ -62,7 +62,7 @@ func TestGUIDRemapOnipurin(t *testing.T) {
 	if len(res.failures) != 1 || res.failures[0].PartID != "EqHG_Shd108" {
 		t.Fatalf("失敗は盾のみのはず: %v", res.failures)
 	}
-	if after := analyzeGUIDMismatch(res.raw, owned); after != 1 {
+	if after := analyzeGUIDMismatch(res.raw, byID); after != 1 {
 		t.Fatalf("張り替え後不一致%d件（盾1件のみのはず）", after)
 	}
 }
@@ -89,5 +89,109 @@ func TestGUIDRemapSummaryUsesCSVName(t *testing.T) {
 	}
 	if !strings.Contains(s, "HG_9999") {
 		t.Fatalf("IDフォールバックがない: %s", s)
+	}
+}
+
+// 全ブロックで抽出漏れゼロ: 各ブロックは非ゼロGUIDが抽出されるか、
+// GUIDゼロ（スキル未紐付け等、末尾GUIDもゼロ）として明示的に除外される。
+// 胴ブロックは関節名誤認でブロックが途中で切れ、デカール領域の
+// バイト列をGUIDと誤認して「張り替え成功」扱いになっていたため、
+// 実GUIDが外国GUIDのまま残っていた（おにプリン胴、31 Dec 2026）。
+func TestGUIDExtractionNoMissingBlocks(t *testing.T) {
+	paths := []string{onipurinSamplePath, guidSamplePath,
+		"/home/hatch/workspace/user/files/GUNDAMBREAKER4-e4ceea71.sav"}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Skipf("サンプルなし: %v", err)
+		}
+		sec, err := locateSection(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rec := range sec.Records {
+			raw := data[rec.Start:rec.End]
+			blocks := partBlocks(raw)
+			bps := bpBlocks(raw)
+			firstBP := len(raw)
+			if len(bps) > 0 {
+				firstBP = bps[0].start
+			}
+			zero := 0
+			for _, b := range blocks {
+				end := b.end
+				if end > firstBP {
+					end = firstBP
+				}
+				g, ok := blockGUID(raw, b.start, end, false)
+				if !ok {
+					t.Errorf("%s slot%d %s %s: GUID抽出失敗", path, rec.Index, b.tab, b.id)
+				}
+				if g == zeroGUID {
+					zero++
+				}
+			}
+			for i, bp := range bps {
+				end := len(raw)
+				if i+1 < len(bps) {
+					end = bps[i+1].start
+				}
+				g, ok := blockGUID(raw, bp.start, end, true)
+				if !ok {
+					t.Errorf("%s slot%d %s %s: BP GUID抽出失敗", path, rec.Index, bp.tab, bp.id)
+				}
+				if g == zeroGUID {
+					zero++
+				}
+			}
+			if got, want := len(blueprintGUIDParts(raw))+zero, len(blocks)+len(bps); got != want {
+				t.Errorf("%s slot%d %q: 抽出%d+ゼロ%d != ブロック%d",
+					path, rec.Index, rec.Name, len(blueprintGUIDParts(raw)), zero, want)
+			}
+		}
+	}
+}
+
+// 武器検証: おにプリンの射撃・近接・盾全てで、張り替え後は
+// GUIDが同一パーツIDの所持個体と一致すること（盾は未所持で失敗）。
+// EqMG_Crw522 は EqHG_Crw101 個体のGUIDを参照していたため、
+// GUID所持一致だけでは見逃されていた。
+func TestGUIDRemapOnipurinWeapons(t *testing.T) {
+	data, err := os.ReadFile(onipurinSamplePath)
+	if err != nil {
+		t.Skipf("サンプルなし: %v", err)
+	}
+	sec, err := locateSection(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID, owned := parseInventory(data)
+	var raw []byte
+	for _, rec := range sec.Records {
+		if rec.Index == 12 {
+			raw = data[rec.Start:rec.End]
+		}
+	}
+	res := remapBlueprintGUIDs(raw, "おにプリン", byID, owned)
+	weapons := 0
+	for _, p := range blueprintGUIDParts(res.raw) {
+		isWeapon := len(p.id) > 2 && p.id[:2] == "Eq"
+		if !isWeapon {
+			continue
+		}
+		weapons++
+		t.Logf("武器 %s %s guid一致=%v", p.label, p.id, guidMatchesPart(p, byID))
+		if p.id == "EqHG_Shd108" {
+			if guidMatchesPart(p, byID) {
+				t.Fatal("盾は未所持のはず")
+			}
+			continue
+		}
+		if !guidMatchesPart(p, byID) {
+			t.Errorf("武器 %s %s が同一ID所持個体と不一致", p.label, p.id)
+		}
+	}
+	if weapons != 5 {
+		t.Fatalf("武器ブロック%d件（射撃2・近接2・盾1のはず）", weapons)
 	}
 }
