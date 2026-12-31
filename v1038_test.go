@@ -35,7 +35,7 @@ func TestGUIDInventoryAndParts(t *testing.T) {
 	for _, rec := range sec.Records {
 		raw := data[rec.Start:rec.End]
 		parts := blueprintGUIDParts(raw)
-		mis := analyzeGUIDMismatch(raw, owned)
+		mis := analyzeGUIDMismatch(raw, byID)
 		t.Logf("slot%d %q パーツ%d件 不一致%d件", rec.Index, rec.Name, len(parts), mis)
 		for _, p := range parts {
 			t.Logf("  %s %s owned=%v", p.label, p.id, owned[p.guid])
@@ -81,7 +81,7 @@ func TestGUIDRemapMewtwo(t *testing.T) {
 		t.Fatalf("未所持バックパック HG_0186 が失敗一覧にない: %v", res.failures)
 	}
 	// 張り替え後は失敗分を除き全GUIDが所持一覧にある
-	after := analyzeGUIDMismatch(res.raw, owned)
+	after := analyzeGUIDMismatch(res.raw, byID)
 	if after != len(res.failures) {
 		t.Fatalf("張り替え後不一致%d件、失敗%d件と一致しない", after, len(res.failures))
 	}
@@ -175,10 +175,10 @@ func TestGUIDExportFlow(t *testing.T) {
 	if err != nil || len(sec2.Records) != len(sec.Records) {
 		t.Fatalf("書き戻し後レコード数異常: %v", err)
 	}
-	_, owned := parseInventory(out)
+	byID2, _ := parseInventory(out)
 	for _, rec := range sec2.Records {
 		if rec.Index == 6 {
-			if n := analyzeGUIDMismatch(out[rec.Start:rec.End], owned); n != 1 {
+			if n := analyzeGUIDMismatch(out[rec.Start:rec.End], byID2); n != 1 {
 				t.Fatalf("張り替え後不一致%d件（未所持1件のみのはず）", n)
 			}
 		}
