@@ -587,6 +587,23 @@ included).
   automatic backup is taken as before.
 - `part_names.csv` remains unbundled, as before.
 
+### v1.0.41 Fix: same-ID parts remapped to the same instance
+
+- Fixed GUID remapping binding several slots of the same part ID
+  (e.g. two weapon slots) to the same best owned instance, which
+  made the game show the weapon as not selected. Different foreign
+  GUIDs now get different owned instances, consumed in the usual
+  priority order (highest level first, ties by smallest GUID),
+  avoiding instances already used elsewhere in the same Gunpla.
+- If there are not enough owned instances, the extra slots are no
+  longer stacked onto the same instance; they are written as-is
+  and listed in the result dialog as "not enough owned instances".
+- Blueprints already collapsed by earlier versions (two non-BP
+  slots sharing one owned GUID) are now detected on write-back and
+  the extra slot is rebound to another instance. Builder's Parts
+  are exempt: sharing one owned BP across slots is normal.
+- `part_names.csv` remains unbundled, as before.
+
 ### v1.0.40 Fix: owned parts reported as not owned in GUID remapping
 
 - Fixed owned parts being reported as "part not owned" during GUID
