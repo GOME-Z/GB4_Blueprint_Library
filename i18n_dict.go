@@ -3,6 +3,11 @@ package main
 // 翻訳辞書（日本語原文 -> {English, 繁體中文, 简体中文}）。v1.0.35で簡体を追加。
 // UI・詳細ラベル・エラーの全文字列。辞書にないものは日本語のまま。
 var i18nDict = map[string][3]string{
+	"パーツ未所持":                {"part not owned", "未持有零件", "未持有零件"},
+	"GUID張り替え: 成功%d件、失敗%d件": {"GUID remap: %d succeeded, %d failed", "GUID替換：成功%d件，失敗%d件", "GUID替换：成功%d件，失败%d件"},
+	"\n・%s %s %s（%s）":       {"\n- %s %s %s (%s)", "\n・%s %s %s（%s）", "\n・%s %s %s（%s）"},
+	"注意: パーツGUIDが一致しないパーツが": {"Warning: ", "注意：有", "注意：有"},
+	"件あります。\n他セーブ由来の設計図では、パーツを所持していてもゲーム内でスロット表示されないことがあります。\n同一パーツIDの所持個体へ自動で張り替えますか？\n（いいえ: そのまま書き戻します）":    {" part(s) whose part GUID does not match.\nIn a blueprint from another save, slots may not display in-game even if you own the parts.\nAutomatically remap them to owned instances of the same part ID?\n(No: write back as-is)", "件零件的GUID不一致。\n來自其他存檔的設計圖，即使持有零件，遊戲內也可能不顯示欄位。\n要自動替換為相同零件ID的持有個體嗎？\n（否：直接寫回）", "件零件的GUID不一致。\n来自其他存档的设计图，即使持有零件，游戏内也可能不显示栏位。\n要自动替换为相同零件ID的持有个体吗？\n（否：直接写回）"},
 	"「現在の機体をライブラリに保存」は一時停止中です。現在の機体から合成した設計図がゲーム保存の設計図と等価か証明できていないためです。ゲーム内で設計図として保存してから「セーブから取り込む」を使ってください。": {"\"Save current Gunpla to library\" is temporarily suspended, because it is not proven that a blueprint synthesized from the current Gunpla is equivalent to one saved in-game. Save it as a blueprint in-game first, then use \"Import from save\".", "「將目前機體儲存至收藏庫」暫停使用，因為尚未證明由目前機體合成的設計圖與遊戲內儲存的設計圖等價。請先在遊戲內將其儲存為設計圖，再使用「從存檔匯入」。", "「将目前机体保存至收藏库」暂停使用，因为尚未证明由目前机体合成的设计图与游戏内保存的设计图等价。请先在游戏内将其保存为设计图，再使用「从存档导入」。"},
 	"シェア機能は一時停止中です。シェア文字列も現在の機体からの合成と同じ経路を通るため、等価性が証明できるまで出力・取り込みとも停止しています。":                                  {"The share feature is temporarily suspended. Share strings go through the same synthesis path as the current Gunpla, so both export and import are stopped until equivalence is proven.", "分享功能暫停使用。分享字串與目前機體的合成走相同路徑，因此在等價性獲得證明之前，輸出與匯入均停止。", "分享功能暂停使用。分享字符串与目前机体的合成走相同路径，因此在等价性获得证明之前，输出与导入均停止。"},
 	"シェア機能は一時停止中です":             {"Share feature temporarily suspended", "分享功能暫停使用", "分享功能暂停使用"},
