@@ -931,7 +931,7 @@ func partDisplayName(id string) string {
 // パーツIDの形式を厳密に限定する。緩い正規表現だとコーションマークの
 // テクスチャ名 Ctn_HG_0781_00_oth の中の HG_0781_00_oth をパーツと
 // 誤認し、パーツのラベルがずれてタブやウェザリングが漏れる（v1.0.17修正）。
-var partIDRe = regexp.MustCompile(`(?:HG|SD|PT|DP|SK|MT)_[0-9]{4}|EqHG_(?:Lrw|Crw|Shd)[0-9]{3}|BpHG_[A-Za-z]{3}[0-9]{3}L?`)
+var partIDRe = regexp.MustCompile(`(?:HG|MG|SD|PT|DP|SK|MT)_[0-9]{4}|Eq(?:HG|MG|SD)_(?:Lrw|Crw|Shd)[0-9]{3}L?|BpHG_[A-Za-z]{3}[0-9]{3}L?`)
 
 // パーツIDの出現位置。Ctn_HG_0781_00_oth のようなテクスチャ名の中の
 // ID断片（直前が英数字やアンダースコア）はパーツではないので除く。
@@ -940,6 +940,16 @@ func partIDMatches(raw []byte) [][]int {
 	for _, loc := range partIDRe.FindAllIndex(raw, -1) {
 		if loc[0] > 0 {
 			c := raw[loc[0]-1]
+			if c == '_' || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') {
+				continue
+			}
+		}
+		// 直後が英数字やアンダースコアなら、より長い文字列の一部。
+		// 例: デカール関節名 HG_6060_J_bodyExtra_180 の HG_6060 を
+		// パーツと誤認するとメイン枠がずれて実パーツが漏れる
+		// （おにプリン、31 Dec 2026）。正規IDはFString終端で終わる。
+		if loc[1] < len(raw) {
+			c := raw[loc[1]]
 			if c == '_' || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') {
 				continue
 			}
@@ -975,16 +985,16 @@ func partBlocks(raw []byte) []partBlock {
 			}
 			continue
 		}
-		isWeapon := strings.HasPrefix(id, "EqHG_")
+		isWeapon := strings.HasPrefix(id, "Eq")
 		if !isWeapon && mainCount >= 6 {
 			continue
 		}
 		b := partBlock{start: loc[0], end: len(raw), id: id, mainIdx: -1}
 		if isWeapon {
 			kind := tr("射撃武器")
-			if strings.HasPrefix(id, "EqHG_Crw") {
+			if strings.Contains(id, "_Crw") {
 				kind = tr("近接武器")
-			} else if strings.HasPrefix(id, "EqHG_Shd") {
+			} else if strings.Contains(id, "_Shd") {
 				kind = tr("盾")
 			}
 			weaponCount[kind]++
@@ -1328,7 +1338,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.39"
+const appVersion = "v1.0.40"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
