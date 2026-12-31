@@ -4,6 +4,7 @@ package main
 // UI・詳細ラベル・エラーの全文字列。辞書にないものは日本語のまま。
 var i18nDict = map[string][3]string{
 	"パーツ未所持":                {"part not owned", "未持有零件", "未持有零件"},
+	"所持個体不足":                {"not enough owned instances", "持有個體不足", "持有个体不足"},
 	"GUID張り替え: 成功%d件、失敗%d件": {"GUID remap: %d succeeded, %d failed", "GUID替換：成功%d件，失敗%d件", "GUID替换：成功%d件，失败%d件"},
 	"\n・%s %s %s（%s）":       {"\n- %s %s %s (%s)", "\n・%s %s %s（%s）", "\n・%s %s %s（%s）"},
 	"注意: パーツGUIDが一致しないパーツが": {"Warning: ", "注意：有", "注意：有"},
