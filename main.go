@@ -1341,7 +1341,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.42"
+const appVersion = "v1.0.43"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
@@ -1364,6 +1364,8 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .bulkToggle.active{background:#ef6c00}
 .detailBtn{display:none}
 body.detailOn .detailBtn{display:inline-block}
+#dlcFlagBox{display:none;border:1px solid #37415c;border-radius:6px;padding:10px;margin:10px 0}
+body.detailOn #dlcFlagBox{display:block}
 .card .chk{width:20px;height:20px;vertical-align:middle;cursor:pointer}
 .card.selected{border-color:#4fc3f7;background:#16324a}
 .card img{width:300px;height:70px;display:block;border-radius:4px}
@@ -1410,6 +1412,12 @@ select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;bor
 <div id="libpath"></div>
 <div id="status"></div>
 <div id="gameWarn" style="display:none;background:#5d1a1a;color:#ffd7d7;border:1px solid #c62828;border-radius:6px;padding:10px;margin:10px 0"></div>
+<div id="dlcFlagBox">
+<div><b>アイテムパックDLC受領フラグの除去</b></div>
+<div class="note">他アカウントのセーブが「追加コンテンツの必要なデータのため、使用できません」で開始できない場合、アイテムパック受領フラグを除去すると開始できることがあります。</div>
+<div id="dlcFlagStatus" class="note"></div>
+<button id="dlcFlagRemoveBtn" onclick="removeDlcFlags()" disabled>対象フラグを除去する</button>
+</div>
 <div id="toolbar">検索: <input type="text" id="searchBox" placeholder="設計図・ジオラマ名／パーツ名で絞り込み" oninput="applySearch()"> <button id="viewToggle" onclick="toggleView()">表示: カード</button><button onclick="showBackups()">バックアップ管理</button><button onclick="openLogFolder()">ログフォルダを開く</button><button onclick="showLog()">最新ログを表示</button><button onclick="checkUpdate()">Check Update</button> <span id="updateStatus" class="note"></span> <span id="searchStatus" class="note"></span></div>
 <div class="note">各見出し下の「まとめて選択」を押すと、その見出しのカードだけ選択モードになります。選択モード中はカード全体をクリック／タップで選べます（もう一度押すと解除、選択中は青枠）。カード内のボタン（複製・削除など）は選択モード中は押せません。もう一度「まとめて選択」を押すと通常モードに戻り、ボタンが押せるようになります。「まとめて〜」の一括操作ボタンは、選択モードで1個以上選んだときだけ押せます。書き戻し時は元のセーブが自動バックアップされます。
 ゲーム起動中（またはセーブファイル使用中）は、セーブへ書き戻す・セーブ内の設計図／ジオラマを削除するボタンが自動で押せなくなります。ゲームを終了して「更新」を押すと使えるようになります。Steamクラウド競合時はローカル側を選んでください。</div>
@@ -1482,6 +1490,7 @@ function applySaveGuard(){
     b.disabled=saveWriteBlocked;
     b.title=saveWriteBlocked?saveWriteReason:'';
   });
+  if(typeof updateDlcFlagButton==='function')updateDlcFlagButton();
   applyBulkMode();
 }
 async function pollGameStatus(){
@@ -1535,7 +1544,37 @@ function clearBulkSelection(sec){
 // 再パースしていたため表示まで待たされていた。詳細データ自体は
 // 取得済みデータに含まれているので、再取得は不要。
 function toggleDetail(){
-  document.body.classList.toggle('detailOn',document.getElementById('detailToggle').checked);
+  const on=document.getElementById('detailToggle').checked;
+  document.body.classList.toggle('detailOn',on);
+  if(on)refreshDlcFlags();
+}
+// v1.0.43: アイテムパックDLC受領フラグ除去（詳細表示ON時のみ表示）。
+let dlcFlagsPresent=[];
+function updateDlcFlagButton(){
+  const btn=document.getElementById('dlcFlagRemoveBtn');
+  if(btn){btn.disabled=saveWriteBlocked||!dlcFlagsPresent.length;
+    btn.title=saveWriteBlocked?saveWriteReason:'';}
+}
+async function refreshDlcFlags(){
+  const st=document.getElementById('dlcFlagStatus');
+  try{
+    const d=await post('/api/dlc-flags',{savePath:document.getElementById('savePath').value});
+    if(d.error){dlcFlagsPresent=[];st.textContent=t('エラー: ')+d.error;updateDlcFlagButton();return;}
+    dlcFlagsPresent=d.present||[];
+    st.innerHTML=(d.flags||[]).map(f=>esc(f)+': '+(dlcFlagsPresent.includes(f)?t('あり'):t('なし'))).join('<br>')
+      +(dlcFlagsPresent.length?'':('<br>'+t('対象フラグはありません。除去の必要はありません。')));
+  }catch(e){dlcFlagsPresent=[];st.textContent=t('エラー: ')+e;}
+  updateDlcFlagButton();
+}
+async function removeDlcFlags(){
+  if(!dlcFlagsPresent.length)return;
+  const msg=t('次のフラグをセーブから除去します:\n')+dlcFlagsPresent.join('\n')
+    +t('\n\n実行前に自動バックアップを作成します。自己責任で実行してください。ゲームを終了し、Steamクラウド同期を止めた状態（オフライン推奨）で行ってください。\n続行しますか？');
+  if(!confirm(msg))return;
+  const d=await post('/api/dlc-flags-remove',{savePath:document.getElementById('savePath').value});
+  if(d.error){alert(t('エラー: ')+d.error);return;}
+  alert(t('フラグを除去しました。\nバックアップ: ')+d.backup);
+  refresh();
 }
 function makeSelectable(div,sec,set,key){
   div.classList.add('selectable');
@@ -1629,6 +1668,7 @@ async function refresh(){
   render();
   applySaveGuard();
   applySearch();
+  if(document.getElementById('detailToggle').checked)refreshDlcFlags();
 }
 function renderCurrent(e){
   const g=document.getElementById('currentGrid'); g.innerHTML='';
@@ -2302,6 +2342,7 @@ func serve(lib Library) error {
 	registerBulkHandlers(mux, lib)
 	registerLogHandlers(mux)
 	registerLanguageHandler(mux)
+	registerDLCFlagHandlers(mux, lib)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		html := strings.Replace(indexHTML, "__VERSION__", appVersion, 1)
