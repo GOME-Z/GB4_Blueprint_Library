@@ -89,7 +89,8 @@ type guidPart struct {
 var zeroGUID [16]byte
 
 // blockGUID はブロック末尾付近から個体GUIDを抽出する。
-// メイン／武器: [GUID][00×4][GUID][00×4?]…[種別 i32][ID長 i32] 次ブロックID
+// メイン: [GUID][フィールド0/1][種別1/2][次ID長] 次スロットID（空はNone）
+// 武器・盾: [GUID][種別1/3][次ID長] 次スロットID（空はNone）
 // BP: [GUID][00×8][03][ID長] 次ブロックID（最後のBPは後ろがゼロ埋め）
 func blockGUID(raw []byte, start, end int, isBP bool) ([16]byte, bool) {
 	if isBP {
@@ -127,51 +128,65 @@ func blockGUID(raw []byte, start, end int, isBP bool) ([16]byte, bool) {
 		}
 		return zeroGUID, false
 	}
-	// メイン／武器: [GUID][00×4][GUID] 反復を探す。BPが無い設計図では
-	// 最後の武器ブロック後ろに末尾参照が続くため、探索範囲を制限し、
-	// ゼロ埋め領域の誤検出を避けるため非ゼロバイト数で判定する。
-	hi := end
-	if hi > start+6000 {
-		hi = start + 6000
-	}
+	// メイン／武器: スロット末尾の構造で抽出する。
+	//   メイン: [GUID][フィールド i32 = 0/1][種別 i32 = 1/2][次ID長 i32][次ID]
+	//   武器・盾: [GUID][種別 i32 = 1/3][次ID長 i32][次ID]
+	// 次IDは次スロットのパーツID、空スロットなら "None"。
+	//
+	// 旧実装はブロック末尾（次パーツID）からの固定オフセットで、
+	// メインのフィールドが非ゼロ（=1）のとき4バイトずれたGUIDを
+	// 抽出し、張り替えでフィールドを上書きしてセーブを認識不能に
+	// していた（2027-01-02 まほぽよ、実機で頭ブロックが原因と確定）。
+	// また次スロットが空（None）の場合、ブロック範囲に空スロットが
+	// 含まれて末尾がずれ、バックパック・武器のGUIDがゼロ扱いで
+	// 張り替えから漏れていた。構造アンカー方式なら空スロットが
+	// 挟まっても、空スロット側のゼロGUIDは候補から外れる。
+	// 全サンプル623設計図・全ブロックで候補が一意（同一GUIDの
+	// スキル項目が候補になる既定機体のみ複数、最後が最終GUID）。
+	isWeapon := start+2 <= len(raw) && string(raw[start:start+2]) == "Eq"
 	var found [16]byte
 	ok := false
-	for p := start + 500; p+36 <= hi; p++ {
-		if bytes.Equal(raw[p+16:p+20], make([]byte, 4)) &&
-			bytes.Equal(raw[p:p+16], raw[p+20:p+36]) {
-			nz := 0
-			for _, c := range raw[p : p+16] {
-				if c != 0 {
-					nz++
-				}
-			}
-			if nz >= 8 {
-				copy(found[:], raw[p:p+16])
-				ok = true
-				// ブロック末尾側の出現（最終GUID）を優先するため走査を続けるが、
-				// 次ブロック手前400バイトより先は末尾参照の可能性がある。
-				if p+36 >= end-400 {
-					break
-				}
+	for p := start + 200; p+24 <= end; p++ {
+		var guid [16]byte
+		copy(guid[:], raw[p:p+16])
+		if guid == zeroGUID {
+			continue
+		}
+		nz := 0
+		for _, c := range guid {
+			if c != 0 {
+				nz++
 			}
 		}
+		if nz < 8 {
+			continue
+		}
+		var typ, ln, idOff int
+		if isWeapon {
+			typ, ln, idOff = i32(raw, p+16), i32(raw, p+20), p+24
+			if typ != 1 && typ != 3 {
+				continue
+			}
+		} else {
+			field := i32(raw, p+16)
+			typ, ln, idOff = i32(raw, p+20), i32(raw, p+24), p+28
+			if (field != 0 && field != 1) || (typ != 1 && typ != 2) {
+				continue
+			}
+			if idOff > end {
+				continue
+			}
+		}
+		if ln < 5 || ln > 20 || idOff+ln > len(raw) || raw[idOff+ln-1] != 0 {
+			continue
+		}
+		next := string(raw[idOff : idOff+ln-1])
+		if next != "None" && partIDRe.FindString(next) != next {
+			continue
+		}
+		found, ok = guid, true // 最後の候補（最終GUID）を採用
 	}
-	if ok {
-		return found, true
-	}
-	// 反復が無い場合（スキル未紐付け等）: 次ブロックID直前は
-	// [GUID][00×4][種別][ID長] または [GUID][種別][ID長]。
-	if end-28 >= start && bytes.Equal(raw[end-12:end-8], make([]byte, 4)) {
-		var g [16]byte
-		copy(g[:], raw[end-28:end-12])
-		return g, true
-	}
-	if end-24 >= start {
-		var g [16]byte
-		copy(g[:], raw[end-24:end-8])
-		return g, true
-	}
-	return zeroGUID, false
+	return found, ok
 }
 
 // blueprintGUIDParts は設計図レコード内の全パーツ（メイン6・武器・盾・BP）
