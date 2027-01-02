@@ -1341,7 +1341,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.43"
+const appVersion = "v1.0.44"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
