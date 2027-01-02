@@ -587,6 +587,22 @@ included).
   automatic backup is taken as before.
 - `part_names.csv` remains unbundled, as before.
 
+### v1.0.44 Fix: GUID remapping could corrupt the save
+
+- Fixed a bug where writing back a blueprint whose head (or other
+  main part) had a non-zero tail field remapped the instance GUID
+  4 bytes out of place, overwriting that field and making the game
+  unable to recognize the save. GUID extraction now anchors on the
+  slot-tail structure instead of a fixed offset from the block end.
+  Confirmed on real hardware with a shared blueprint that triggered
+  it (2027-01-02).
+- Also fixed backpack/weapon GUIDs being skipped when the next
+  weapon slots were empty ("None"); those parts now remap like the
+  rest.
+- Share-imported blueprints now get a blank thumbnail in the same
+  checksum-less zstd format the game itself writes.
+- `part_names.csv` remains unbundled, as before.
+
 ### v1.0.43 New: remove item-pack DLC receipt flags
 
 - Added a tool to remove the five item-pack DLC receipt flags
