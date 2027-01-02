@@ -93,7 +93,7 @@ func TestV1037SuspendedUIAndEndpoints(t *testing.T) {
 	if seg := segOf("/api/share-import"); !strings.Contains(seg, ".shareImport(") {
 		t.Fatal("share-import が復帰していない")
 	}
-	if appVersion != "v1.0.44" {
+	if appVersion != "v1.0.45" {
 		t.Fatalf("appVersion = %q", appVersion)
 	}
 }
