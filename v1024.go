@@ -29,9 +29,12 @@ import (
 // ---- 設定（config.json。CSVフォルダ設定と共存させる） ----
 
 type appConfig struct {
-	CSVFolder           string `json:"csvFolder"`
-	BackupRetentionDays *int   `json:"backupRetentionDays,omitempty"`
-	Language            string `json:"language,omitempty"`
+	CSVFolder           string   `json:"csvFolder"`
+	BackupRetentionDays *int     `json:"backupRetentionDays,omitempty"`
+	Language            string   `json:"language,omitempty"`
+	SortMode            string   `json:"sortMode,omitempty"`
+	SortDesc            bool     `json:"sortDesc,omitempty"`
+	ManualOrder         []string `json:"manualOrder,omitempty"`
 }
 
 // configLoadMu は設定読込と旧設定の移行（下記）を直列化する。
