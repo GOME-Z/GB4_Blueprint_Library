@@ -142,7 +142,11 @@ func shareCodeFromRecord(raw []byte) (string, error) {
 }
 
 func blankThumbnail() ([]byte, error) {
-	enc, err := zstd.NewWriter(nil)
+	// ゲーム保存サムネイルのzstdフレームはチェックサム無し
+	// （ヘッダー a0）。既定のチェックサム付き（a4）で書いた
+	// シェア取り込み設計図を書き戻すと、ゲームがセーブを
+	// 認識できなくなる報告（2027-01-02）があるため、真正形式に合わせる。
+	enc, err := zstd.NewWriter(nil, zstd.WithEncoderCRC(false))
 	if err != nil {
 		return nil, err
 	}
