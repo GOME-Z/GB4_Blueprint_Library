@@ -146,20 +146,20 @@ func TestGUIDExportFlow(t *testing.T) {
 	// 1. 確認待ち: 書き込まれない
 	write()
 	res, err := lib.exportToSaveGUID(saveCopy, []string{"mewtwo.gb4bp"}, nil)
-	if err != nil || !res.NeedsConfirm || res.Mismatch != 17 {
+	if err != nil || !res.NeedsConfirm || res.Mismatch != 18 {
 		t.Fatalf("確認待ちにならない: %+v err=%v", res, err)
 	}
 	if got, _ := os.ReadFile(saveCopy); !bytes.Equal(got, deleted) {
 		t.Fatal("確認待ちでセーブが変更された")
 	}
-	// 2. no: そのまま書き戻し（不一致17件のまま）
+	// 2. no: そのまま書き戻し（不一致18件のまま）
 	write()
 	no := false
 	res, err = lib.exportToSaveGUID(saveCopy, []string{"mewtwo.gb4bp"}, &no)
 	if err != nil || res.Backup == "" || res.Summary != "" {
 		t.Fatalf("no書き戻し失敗: %+v err=%v", res, err)
 	}
-	// 3. yes: 張り替え15成功・失敗2（未所持バックパック＋
+	// 3. yes: 張り替え16成功・失敗2（v1.0.44で抽出漏れ1件解消）（未所持バックパック＋
 	// 同一ID武器2枠で候補1個体の所持個体不足、v1.0.41）
 	write()
 	yes := true
