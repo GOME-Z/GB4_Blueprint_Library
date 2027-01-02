@@ -931,7 +931,10 @@ func partDisplayName(id string) string {
 // パーツIDの形式を厳密に限定する。緩い正規表現だとコーションマークの
 // テクスチャ名 Ctn_HG_0781_00_oth の中の HG_0781_00_oth をパーツと
 // 誤認し、パーツのラベルがずれてタブやウェザリングが漏れる（v1.0.17修正）。
-var partIDRe = regexp.MustCompile(`(?:HG|MG|SD|PT|DP|SK|MT)_[0-9]{4}|Eq(?:HG|MG|SD)_(?:Lrw|Crw|Shd)[0-9]{3}L?|BpHG_[A-Za-z]{3}[0-9]{3}L?`)
+// HF_ はフィギュア系パーツ（例: HF_0043/HF_0044 の腕）。欠けていると
+// メイン6件判定に失敗し、シェア取り込みが「パーツ情報が不足」で弾かれる
+// （最長設計図「立っちゃったニャオハ」で実測、2 Jan 2027）。
+var partIDRe = regexp.MustCompile(`(?:HG|MG|SD|HF|PT|DP|SK|MT)_[0-9]{4}|Eq(?:HG|MG|SD)_(?:Lrw|Crw|Shd)[0-9]{3}L?|BpHG_[A-Za-z]{3}[0-9]{3}L?`)
 
 // パーツIDの出現位置。Ctn_HG_0781_00_oth のようなテクスチャ名の中の
 // ID断片（直前が英数字やアンダースコア）はパーツではないので除く。
@@ -1338,7 +1341,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.41"
+const appVersion = "v1.0.42"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
