@@ -394,6 +394,7 @@ type Entry struct {
 	Saved      string      `json:"saved"`
 	Ticks      int64       `json:"-"`
 	Size       int         `json:"size"`
+	Added      int64       `json:"added"`
 	Thumb      string      `json:"thumb,omitempty"` // data URI
 	Parts      []string    `json:"parts,omitempty"`
 	Mats       []string    `json:"mats,omitempty"`
@@ -432,6 +433,9 @@ func (l Library) entries(withThumb bool) ([]Entry, error) {
 		ticks := i64(raw, 8+nameBytes+4)
 		e := Entry{File: filepath.Base(p), Name: name, Saved: ticksToStr(ticks),
 			Ticks: ticks, Size: len(raw)}
+		if st, err := os.Stat(p); err == nil {
+			e.Added = st.ModTime().Unix()
+		}
 		if err := validateBlueprintRecordForWriteBack(raw); err != nil ||
 			originBlocksWriteBack(p) {
 			e.Warning = tr("書き戻し不可（現在の機体由来の旧ファイルの可能性）")
@@ -1341,7 +1345,7 @@ func defaultSavePath() string {
 	return p
 }
 
-const appVersion = "v1.0.44"
+const appVersion = "v1.0.45"
 
 const indexHTML = `<!DOCTYPE html>
 <html lang="__LANG__"><head><meta charset="utf-8">
@@ -1418,7 +1422,7 @@ select{padding:6px;background:#1a2130;color:#e8ecf4;border:1px solid #37415c;bor
 <div id="dlcFlagStatus" class="note"></div>
 <button id="dlcFlagRemoveBtn" onclick="removeDlcFlags()" disabled>対象フラグを除去する</button>
 </div>
-<div id="toolbar">検索: <input type="text" id="searchBox" placeholder="設計図・ジオラマ名／パーツ名で絞り込み" oninput="applySearch()"> <button id="viewToggle" onclick="toggleView()">表示: カード</button><button onclick="showBackups()">バックアップ管理</button><button onclick="openLogFolder()">ログフォルダを開く</button><button onclick="showLog()">最新ログを表示</button><button onclick="checkUpdate()">Check Update</button> <span id="updateStatus" class="note"></span> <span id="searchStatus" class="note"></span></div>
+<div id="toolbar">並び替え: <select id="sortSelect" onchange="changeSort()"><option value="name">名前順</option><option value="added">追加日時順</option><option value="size">サイズ順</option><option value="manual">手動（ドラッグ）</option></select><button id="sortDir" onclick="toggleSortDir()">昇順</button> <span id="sortNote" class="note"></span> 検索: <input type="text" id="searchBox" placeholder="設計図・ジオラマ名／パーツ名で絞り込み" oninput="applySearch()"> <button id="viewToggle" onclick="toggleView()">表示: カード</button><button onclick="showBackups()">バックアップ管理</button><button onclick="openLogFolder()">ログフォルダを開く</button><button onclick="showLog()">最新ログを表示</button><button onclick="checkUpdate()">Check Update</button> <span id="updateStatus" class="note"></span> <span id="searchStatus" class="note"></span></div>
 <div class="note">各見出し下の「まとめて選択」を押すと、その見出しのカードだけ選択モードになります。選択モード中はカード全体をクリック／タップで選べます（もう一度押すと解除、選択中は青枠）。カード内のボタン（複製・削除など）は選択モード中は押せません。もう一度「まとめて選択」を押すと通常モードに戻り、ボタンが押せるようになります。「まとめて〜」の一括操作ボタンは、選択モードで1個以上選んだときだけ押せます。書き戻し時は元のセーブが自動バックアップされます。
 ゲーム起動中（またはセーブファイル使用中）は、セーブへ書き戻す・セーブ内の設計図／ジオラマを削除するボタンが自動で押せなくなります。ゲームを終了して「更新」を押すと使えるようになります。Steamクラウド競合時はローカル側を選んでください。</div>
 <h3 class="secHead" data-sec="current" onclick="toggleSection('current')"><span class="fold">▼</span> 現在の機体</h3>
@@ -1463,7 +1467,58 @@ function applyStaticI18n(){
   document.querySelectorAll('[placeholder]').forEach(el=>{el.placeholder=t(el.placeholder);});
   document.querySelectorAll('[title]').forEach(el=>{el.title=t(el.title);});
 }
-let entries=[], saveList=[];
+let entries=[], saveList=[], libDios=[];
+let sortMode='manual', sortDesc=false, manualOrder=[];
+// v1.0.45: ライブラリ並び替え（名前／追加日時／サイズ／手動ドラッグ）。
+// 選択状態と手動順序は config.json に保存される。
+function sortItems(list){
+  const arr=[...list];
+  const idx=f=>{const i=manualOrder.indexOf(f);return i<0?Number.MAX_SAFE_INTEGER:i;};
+  arr.sort((a,b)=>{
+    let c=0;
+    if(sortMode==='name')c=(a.name||'').localeCompare(b.name||'','ja');
+    else if(sortMode==='added')c=(a.added||0)-(b.added||0);
+    else if(sortMode==='size')c=(a.size||0)-(b.size||0);
+    else c=idx(a.file)-idx(b.file);
+    if(c===0)c=(a.file||'').localeCompare(b.file||'');
+    return sortDesc?-c:c;
+  });
+  return arr;
+}
+function applySortControls(){
+  const sel=document.getElementById('sortSelect'); if(sel)sel.value=sortMode;
+  const dir=document.getElementById('sortDir'); if(dir)dir.textContent=sortDesc?t('降順'):t('昇順');
+  const note=document.getElementById('sortNote');
+  if(note)note.textContent=sortMode==='manual'?t('手動並び替え中はカードをドラッグして順序を変更できます'):'';
+}
+async function saveSort(){
+  try{await post('/api/sort',{mode:sortMode,desc:sortDesc,order:manualOrder});}catch(e){}
+}
+function changeSort(){sortMode=document.getElementById('sortSelect').value;applySortControls();saveSort();refresh();}
+function toggleSortDir(){sortDesc=!sortDesc;applySortControls();saveSort();refresh();}
+let dragEl=null;
+function makeDraggable(div){
+  div.dataset.file=div.dataset.file||'';
+  div.draggable=(sortMode==='manual');
+  div.ondragstart=ev=>{dragEl=div;ev.dataTransfer.effectAllowed='move';};
+  div.ondragover=ev=>{
+    if(!dragEl||dragEl===div||dragEl.parentNode!==div.parentNode)return;
+    ev.preventDefault();
+    const r=div.getBoundingClientRect();
+    const after=(ev.clientY-r.top)>r.height/2;
+    div.parentNode.insertBefore(dragEl,after?div.nextSibling:div);
+  };
+  div.ondrop=ev=>ev.preventDefault();
+  div.ondragend=()=>{
+    dragEl=null;
+    const order=[];
+    for(const gid of ['grid','dioramas']){
+      document.querySelectorAll('#'+gid+' .card').forEach(c=>{if(c.dataset.file)order.push(c.dataset.file);});
+    }
+    if(order.length)manualOrder=order;
+    saveSort();
+  };
+}
 let selSaveBP=new Set(), selLibBP=new Set(), selSaveDio=new Set(), selLibDio=new Set();
 // 「まとめて選択」モード（v1.0.20でセクション単位に変更）。
 // 各セクションの「まとめて選択」を押した間だけ、そのセクションの
@@ -1628,6 +1683,8 @@ async function applyCSVFolder(){
 async function refresh(){
   const r=await fetch('/api/entries'); const d=await r.json();
   entries=d.entries; document.getElementById('savePath').value=d.savePath;
+  if(d.sort){sortMode=d.sort.mode||'manual';sortDesc=!!d.sort.desc;manualOrder=d.sort.order||[];}
+  libDios=sortItems(d.libDioramas||[]); applySortControls();
   saveWriteBlocked=!!d.saveWriteBlocked; saveWriteReason=d.saveWriteReason||'';
   document.getElementById('useSaveBP').textContent=t('（使用量 ')+(d.saveEntries||[]).length+' / 50）';
   document.getElementById('useLibBP').textContent=t('（ライブラリ内 ')+entries.length+t('件）');
@@ -1648,12 +1705,12 @@ async function refresh(){
   prune(selSaveBP,i=>i<saveList.length);
   prune(selSaveDio,i=>(d.dioramas||[]).some(x=>x.index===i));
   const dio=document.getElementById('dioramas'); dio.innerHTML=''; const sdio=document.getElementById('saveDioramas'); sdio.innerHTML=''; renderSave(saveList);
-  for(const item of (d.libDioramas||[])){
+  for(const item of libDios){
     const name=item.file||item; const div=document.createElement('div'); div.className='card';
     div.innerHTML=t('<label><input type="checkbox" class="chk"> 選択</label>')+(item.thumb?'<img src="'+item.thumb+'">':'')+'<div class="name">'+esc(item.name||name)+'</div><div class="date">'+(item.saved||'')+'<br>'+name+t('</div><button class="write saveWrite">セーブへ書き戻す</button><button class="del">削除</button>');
     div.querySelector('.del').onclick=async()=>{if(!confirm(t('ジオラマ「')+(item.name||name)+t('」をライブラリから削除しますか？\n（セーブ内のジオラマは消えません）')))return;const r=await post('/api/diorama-delete',{file:name});if(r.error)alert(t('エラー: ')+r.error);refresh();};
     div.querySelector('.write').onclick=async()=>{if(!confirm(name+t(' をセーブ内の空きスロットに追加します。元のセーブは自動バックアップされます。ゲームは終了していますか？')))return;const r=await post('/api/diorama-import',{file:name});alert(r.error?(t('エラー: ')+r.error):(t('書き戻し完了\nバックアップ: ')+r.backup));refresh();};
-    div.dataset.search=(item.name||'')+' '+name; makeSelectable(div,'libDio',selLibDio,name);
+    div.dataset.search=(item.name||'')+' '+name; div.dataset.file=name; makeSelectable(div,'libDio',selLibDio,name); makeDraggable(div);
     dio.appendChild(div);
   }
   for(const x of (d.dioramas||[])){
@@ -1710,7 +1767,7 @@ function renderSave(list){
 }
 function render(){
   const g=document.getElementById('grid'); g.innerHTML='';
-  for(const e of entries){
+  for(const e of sortItems(entries)){
     const div=document.createElement('div');
     div.className='card';
         const detail=document.getElementById('detailToggle').checked;
@@ -1730,7 +1787,7 @@ function render(){
       if(!confirm(t('設計図「')+e.name+t('」をセーブ内の空きスロットに追加します。\n元のセーブは自動バックアップされます。\nゲームは終了していますか？')))return;
       await writeBlueprints([e.file]); refresh();};
     if(e.warning){const w=document.createElement('div');w.className='note';w.textContent=e.warning;div.appendChild(w);const wb=div.querySelector('.write');if(wb){wb.disabled=true;wb.title=e.warning;}}
-    div.dataset.search=e.name+' '+((e.parts||[]).join(' ')); makeSelectable(div,'libBP',selLibBP,e.file);
+    div.dataset.search=e.name+' '+((e.parts||[]).join(' ')); div.dataset.file=e.file; makeSelectable(div,'libBP',selLibBP,e.file); makeDraggable(div);
     div.querySelector('.name').textContent=e.name;
     g.appendChild(div);
   }
@@ -2287,6 +2344,8 @@ type LibDiorama struct {
 	File  string `json:"file"`
 	Name  string `json:"name"`
 	Saved string `json:"saved"`
+	Size  int    `json:"size"`
+	Added int64  `json:"added"`
 	Thumb string `json:"thumb,omitempty"`
 }
 
@@ -2295,9 +2354,17 @@ func libDioramas(folder string) []LibDiorama {
 	out := []LibDiorama{}
 	for _, f := range files {
 		item := LibDiorama{File: filepath.Base(f)}
+		if st, err := os.Stat(f); err == nil {
+			item.Added = st.ModTime().Unix()
+			item.Size = int(st.Size())
+		}
 		if raw, err := os.ReadFile(f); err == nil {
-			if bi := bytes.Index(raw, []byte("BP_SM_D_OBJ")); bi >= 16 {
-				item.Saved = ticksToStr(i64(raw, bi-12))
+			// v1.0.45: 先頭の BP_SM_D_OBJ はサブオブジェクトの場合が
+			// あり、そこから名前を拾うと空／誤った名前になる。
+			// スロット番号・日時・名前で検証した尾部ヘッダを使う。
+			if hdr := findValidatedDioramaTail(raw); hdr >= 0 {
+				item.Saved = ticksToStr(i64(raw, hdr+4))
+				bi := hdr + 16
 				end := bi
 				for end < len(raw) && raw[end] != 0 {
 					end++
@@ -2343,6 +2410,7 @@ func serve(lib Library) error {
 	registerLogHandlers(mux)
 	registerLanguageHandler(mux)
 	registerDLCFlagHandlers(mux, lib)
+	registerSortHandlers(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		html := strings.Replace(indexHTML, "__VERSION__", appVersion, 1)
@@ -2433,7 +2501,7 @@ func serve(lib Library) error {
 			"libraryPath": lib.Folder, "version": appVersion, "csvFolder": csvFolder,
 			"csvFiles": csvLoadedFiles, "csvCount": csvLoadedCount, "csvCounts": csvLoadedCounts,
 			"csvSkipped": csvSkippedCount, "csvSkippedByCode": csvSkippedByCode, "csvOverwriteDiffs": csvOverwriteDiffCount,
-			"language":         getLang(),
+			"language": getLang(), "sort": sortState(),
 			"dioramas":         scanDioramas(defaultSavePath()),
 			"libDioramas":      libDioramas(lib.Folder),
 			"saveWriteBlocked": saveWriteBlockReason(defaultSavePath()) != "", "saveWriteReason": saveWriteBlockReason(defaultSavePath())})
