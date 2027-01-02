@@ -3,7 +3,15 @@ package main
 // 翻訳辞書（日本語原文 -> {English, 繁體中文, 简体中文}）。v1.0.35で簡体を追加。
 // UI・詳細ラベル・エラーの全文字列。辞書にないものは日本語のまま。
 var i18nDict = map[string][3]string{
-	"アイテムパックDLC受領フラグの除去": {"Remove item-pack DLC receipt flags", "移除道具包DLC領取旗標", "移除道具包DLC领取标记"},
+	"並び替え:":    {"Sort:", "排序：", "排序："},
+	"名前順":      {"By name", "依名稱", "按名称"},
+	"追加日時順":    {"By date added", "依加入日期", "按添加日期"},
+	"サイズ順":     {"By size", "依大小", "按大小"},
+	"手動（ドラッグ）": {"Manual (drag)", "手動（拖曳）", "手动（拖动）"},
+	"昇順":       {"Ascending", "升序", "升序"},
+	"降順":       {"Descending", "降序", "降序"},
+	"手動並び替え中はカードをドラッグして順序を変更できます": {"In manual sort mode, drag cards to change the order", "手動排序模式中可拖曳卡片變更順序", "手动排序模式中可拖动卡片更改顺序"},
+	"アイテムパックDLC受領フラグの除去":          {"Remove item-pack DLC receipt flags", "移除道具包DLC領取旗標", "移除道具包DLC领取标记"},
 	"他アカウントのセーブが「追加コンテンツの必要なデータのため、使用できません」で開始できない場合、アイテムパック受領フラグを除去すると開始できることがあります。": {"If a save from another account cannot start with \"This data requires additional content\", removing the item-pack receipt flags may let it start.", "若其他帳戶的存檔因「需要追加內容的資料，無法使用」而無法開始，移除道具包領取旗標後可能可以開始。", "若其他账户的存档因“需要追加内容的资料，无法使用”而无法开始，移除道具包领取标记后可能可以开始。"},
 	"対象フラグを除去する": {"Remove these flags", "移除這些旗標", "移除这些标记"},
 	"あり":         {"present", "有", "有"},
