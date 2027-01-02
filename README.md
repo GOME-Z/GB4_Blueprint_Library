@@ -587,6 +587,20 @@ included).
   automatic backup is taken as before.
 - `part_names.csv` remains unbundled, as before.
 
+### v1.0.42 Fix: HF_ parts not recognized
+
+- Fixed arm parts with the `HF_` prefix (e.g. `HF_0043`) not being
+  recognized as part IDs. Blueprints using them were counted as
+  missing main parts, so share-string import failed with "part
+  information is missing" (9 of 112 unique blueprints in the sample
+  saves), and the same gap affected the owned-parts list, GUID
+  extraction and the detail tabs.
+- Verified with the longest blueprint in the samples (218,898
+  bytes): share export, import back into the library with a
+  byte-identical body, re-export producing the identical string,
+  and write-back with GUID remapping all succeed.
+- `part_names.csv` remains unbundled, as before.
+
 ### v1.0.41 Fix: same-ID parts remapped to the same instance
 
 - Fixed GUID remapping binding several slots of the same part ID
