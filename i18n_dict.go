@@ -3,6 +3,19 @@ package main
 // 翻訳辞書（日本語原文 -> {English, 繁體中文, 简体中文}）。v1.0.35で簡体を追加。
 // UI・詳細ラベル・エラーの全文字列。辞書にないものは日本語のまま。
 var i18nDict = map[string][3]string{
+	"アイテムパックDLC受領フラグの除去": {"Remove item-pack DLC receipt flags", "移除道具包DLC領取旗標", "移除道具包DLC领取标记"},
+	"他アカウントのセーブが「追加コンテンツの必要なデータのため、使用できません」で開始できない場合、アイテムパック受領フラグを除去すると開始できることがあります。": {"If a save from another account cannot start with \"This data requires additional content\", removing the item-pack receipt flags may let it start.", "若其他帳戶的存檔因「需要追加內容的資料，無法使用」而無法開始，移除道具包領取旗標後可能可以開始。", "若其他账户的存档因“需要追加内容的资料，无法使用”而无法开始，移除道具包领取标记后可能可以开始。"},
+	"対象フラグを除去する": {"Remove these flags", "移除這些旗標", "移除这些标记"},
+	"あり":         {"present", "有", "有"},
+	"なし":         {"absent", "無", "无"},
+	"対象フラグはありません。除去の必要はありません。": {"No target flags found. Nothing to remove.", "沒有目標旗標，無需移除。", "没有目标标记，无需移除。"},
+	"次のフラグをセーブから除去します:\n":      {"The following flags will be removed from the save:\n", "將從存檔移除下列旗標：\n", "将从存档移除下列标记：\n"},
+	"\n\n実行前に自動バックアップを作成します。自己責任で実行してください。ゲームを終了し、Steamクラウド同期を止めた状態（オフライン推奨）で行ってください。\n続行しますか？": {"\n\nA backup will be created automatically first. Use at your own risk. Close the game and pause Steam Cloud sync (offline recommended).\nContinue?", "\n\n執行前會自動建立備份。請自行承擔風險。請結束遊戲並停止Steam雲端同步（建議離線）。\n要繼續嗎？", "\n\n执行前会自动创建备份。请自行承担风险。请结束游戏并停止Steam云同步（建议离线）。\n要继续吗？"},
+	"フラグを除去しました。\nバックアップ: ":      {"Flags removed.\nBackup: ", "已移除旗標。\n備份：", "已移除标记。\n备份："},
+	"フラグマップが見つかりませんでした":          {"flag map not found", "找不到旗標映射表", "找不到标记映射表"},
+	"除去後の検証に失敗しました: %v":          {"post-removal verification failed: %v", "移除後驗證失敗：%v", "移除后验证失败：%v"},
+	"除去後の検証に失敗しました: 件数が一致しません":   {"post-removal verification failed: count mismatch", "移除後驗證失敗：件數不一致", "移除后验证失败：件数不一致"},
+	"除去後の検証に失敗しました: エントリが一致しません": {"post-removal verification failed: entries mismatch", "移除後驗證失敗：項目不一致", "移除后验证失败：条目不一致"},
 	"パーツ未所持":                {"part not owned", "未持有零件", "未持有零件"},
 	"所持個体不足":                {"not enough owned instances", "持有個體不足", "持有个体不足"},
 	"GUID張り替え: 成功%d件、失敗%d件": {"GUID remap: %d succeeded, %d failed", "GUID替換：成功%d件，失敗%d件", "GUID替换：成功%d件，失败%d件"},
