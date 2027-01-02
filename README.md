@@ -587,6 +587,18 @@ included).
   automatic backup is taken as before.
 - `part_names.csv` remains unbundled, as before.
 
+### v1.0.45 New: library sorting; fix diorama names in library
+
+- Library blueprints and dioramas can now be sorted by name, date
+  added (file time), size, or manually by dragging cards. Ascending /
+  descending can be toggled; the chosen sort and manual order are
+  saved in `config.json`.
+- Fixed library diorama names sometimes being blank or wrong: the
+  name was read from the first `BP_SM_D_OBJ` in the file, which can
+  be a sub-object. It now reads the validated tail header (slot,
+  timestamp and name checked), matching the in-save display.
+- `part_names.csv` remains unbundled, as before.
+
 ### v1.0.44 Fix: GUID remapping could corrupt the save
 
 - Fixed a bug where writing back a blueprint whose head (or other
