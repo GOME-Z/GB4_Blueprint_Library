@@ -587,6 +587,23 @@ included).
   automatic backup is taken as before.
 - `part_names.csv` remains unbundled, as before.
 
+### v1.0.43 New: remove item-pack DLC receipt flags
+
+- Added a tool to remove the five item-pack DLC receipt flags
+  (`GAMEFLG_GET_DLC_RX78RECI`, `BOOST100`, `BOOST500`,
+  `STARTDASH_PACK`, `REINFORCE_PACK`) from the save. A save from
+  another account that contains these flags is rejected on start
+  with "This data requires additional content" when the current
+  account does not hold those packs; removing the flags was
+  confirmed on real hardware to let such a save start.
+- The removal UI appears only when "Show more details" is checked.
+  It shows which of the five flags are present, asks for
+  confirmation listing the flags, creates an automatic backup
+  first, and is blocked while the game is running, like other
+  save-changing operations. Use at your own risk, with the game
+  closed and Steam Cloud sync paused (offline recommended).
+- `part_names.csv` remains unbundled, as before.
+
 ### v1.0.42 Fix: HF_ parts not recognized
 
 - Fixed arm parts with the `HF_` prefix (e.g. `HF_0043`) not being
